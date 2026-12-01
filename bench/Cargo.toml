@@ -1,0 +1,51 @@
+[package]
+name = "vector-search-bench"
+version = "0.1.0"
+edition = "2021"
+description = "Benchmark harnesses, hyperparameter sweeps, filtered/quantized matrices, and baseline comparison CLI tools for vector-search"
+license = "MIT"
+rust-version = "1.88"
+publish = false
+
+[lib]
+name = "vector_search_bench"
+path = "src/lib.rs"
+
+[[bin]]
+name = "bench-exact"
+path = "src/bin/bench_exact.rs"
+
+[[bin]]
+name = "bench-hnsw"
+path = "src/bin/bench_hnsw.rs"
+
+[[bin]]
+name = "bench-sweep"
+path = "src/bin/bench_sweep.rs"
+
+[[bin]]
+name = "bench-filtered"
+path = "src/bin/bench_filtered.rs"
+
+[[bin]]
+name = "bench-quant"
+path = "src/bin/bench_quant.rs"
+
+[[bin]]
+name = "bench-vs-faiss"
+path = "src/bin/bench_vs_faiss.rs"
+
+[[bin]]
+name = "generate-metadata"
+path = "src/bin/generate_metadata.rs"
+
+[[bin]]
+name = "filtered-exact-knn"
+path = "src/bin/filtered_exact_knn.rs"
+
+[features]
+default = []
+instrument = ["vector-search/instrument"]
+
+[dependencies]
+vector-search = { path = ".." }

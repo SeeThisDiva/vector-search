@@ -4,11 +4,10 @@ use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
 
-use super::texmex_io::{write_ivecs, IO_BUF_CAPACITY};
+use super::texmex_io::{ensure_parent_dir, write_ivecs, IO_BUF_CAPACITY};
 use crate::distance::l2_squared;
 use crate::error::{Result, VectorSearchError};
 use crate::filter::DenseBitset;
-use crate::json_util::ensure_parent_dir;
 use crate::matrix::RowMatrix;
 use crate::rng::DeterministicRng;
 

@@ -1,0 +1,9 @@
+numpy>=2.0.0
+matplotlib>=3.9.0
+pytest>=8.0.0
+pytest-cov>=6.0.0
+ruff>=0.9.0
+mypy>=1.14.0
+faiss-cpu>=1.9.0
+pybind11>=2.11.0; sys_platform == "linux"
+hnswlib>=0.8.0; sys_platform == "linux"

@@ -47,7 +47,7 @@ coverage.xml
 # Rust / Cargo build artifacts
 /target/
 
-# Benchmark output data & downloaded SIFT corpora (regenerated via Cargo / run_phase1.py)
+# Benchmark output data & downloaded SIFT corpora (regenerated via Cargo / bench/python/run_exact_baseline.py)
 data/**/*.bin
 data/**/*.fvecs
 data/**/*.ivecs
@@ -55,8 +55,9 @@ data/**/*.tar.gz
 data/**/*.part
 data/**/*.json
 
-# Phase 5 10k smoke artifacts (disposable local validation; excluded so clean-commit 100k/1M runs report git_dirty=false)
-results/phase5/smoke/
+# Filtered 10k smoke and uncurated Linux scratch artifacts
+results/**/smoke/
+results/compare_linux/
 
 # Operating System files
 .DS_Store

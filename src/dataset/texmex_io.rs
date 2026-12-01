@@ -5,10 +5,18 @@ use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
 
 use crate::error::{Result, VectorSearchError};
-use crate::json_util::ensure_parent_dir;
 use crate::matrix::RowMatrix;
 
 pub(crate) const IO_BUF_CAPACITY: usize = 256 * 1024;
+
+pub(crate) fn ensure_parent_dir(path: &Path) -> Result<()> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() && !parent.exists() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    Ok(())
+}
 
 /// Validated metadata header for a uniform-dimension `.fvecs` file on disk.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

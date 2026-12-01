@@ -1,7 +1,7 @@
 //! Quantized vector search engines (`SQ8` and `PQ`) over compact lifetime-free HNSW graphs.
 //!
-//! Strictly isolated from [`crate::hnsw::HnswIndex`] so all Phase 1–5 `f32` graph construction
-//! and search paths remain untouched (`PRESERVING` non-regression guarantee).
+//! Strictly isolated from [`crate::hnsw::HnswIndex`] so `f32` graph construction
+//! and search paths remain untouched.
 
 pub mod graph;
 pub mod pq;
@@ -11,10 +11,10 @@ use std::fs::File;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::Path;
 
+use crate::dataset::texmex_io::ensure_parent_dir;
 use crate::dataset::{inspect_fvecs_header, stream_fvecs_chunks, stream_fvecs_chunks_max_rows};
 use crate::distance::{inner_product, l2_squared, Metric};
 use crate::error::{Result, VectorSearchError};
-use crate::json_util::ensure_parent_dir;
 use crate::matrix::RowMatrix;
 
 pub use graph::{

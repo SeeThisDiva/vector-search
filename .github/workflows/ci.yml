@@ -22,13 +22,14 @@ jobs:
 
       - name: Run Clippy linter
         run: |
-          cargo clippy --all-targets -- -D warnings
-          cargo clippy --all-targets --features instrument -- -D warnings
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo clippy --workspace --all-targets --features instrument -- -D warnings
 
       - name: Run Rust test suite (release)
         run: |
-          cargo test --release
-          cargo test --release --features instrument --test challenge_m1_p35_tests --test rust_phase3_tests --test rust_filtered_counters_tests
+          cargo test --workspace --release
+          cargo test -p vector-search --release --features instrument --test hnsw_build_stats_tests --test filtered_counters_tests
+          cargo test -p vector-search-bench --release --features instrument --test sift1m_bench_tests
 
   test:
     runs-on: ubuntu-latest
@@ -43,7 +44,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Build Rust release binaries
-        run: cargo build --release --bin phase1 --bin filtered_exact_knn --bin phase5 --bin phase6
+        run: cargo build --release -p vector-search-bench --bin bench-exact --bin filtered-exact-knn --bin bench-filtered --bin bench-quant --bin bench-vs-faiss
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v6
@@ -53,20 +54,20 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r bench/python/requirements.txt
 
       - name: Run Ruff Linter
         run: |
-          ruff check .
+          ruff check bench/python
 
       - name: Run Mypy Type Checker
         run: |
-          mypy --config-file mypy.ini src tests scripts
+          MYPYPATH=bench/python mypy --config-file bench/python/mypy.ini bench/python/vs_ref bench/python/scripts bench/python/tests bench/python/run_exact_baseline.py
 
       - name: Run Pytest & Cross-Language Parity Suite
         run: |
           set -o pipefail
-          python -m pytest tests/ -rs --cov=src --cov-report=term-missing | tee pytest_output.txt
+          PYTHONPATH=bench/python python -m pytest bench/python/tests/ -rs --cov=vs_ref --cov-report=term-missing | tee pytest_output.txt
           if grep -Eq "[0-9]+ skipped|SKIPPED" pytest_output.txt; then
             echo "ERROR: Skipped test detected in pytest output (parity tests must never skip in CI)." >&2
             exit 1
