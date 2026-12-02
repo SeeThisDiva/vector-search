@@ -59,9 +59,9 @@ from scripts.plot_common import (
     save_figure,
 )
 
-configure_matplotlib(svg_hashsalt="vector-search-phase6")
+configure_matplotlib(svg_hashsalt="vector-search-quantized")
 
-_PNG_METADATA: dict[str, Any] = {"Software": "vector-search/plot_phase6"}
+_PNG_METADATA: dict[str, Any] = {"Software": "vector-search/plot_quantized"}
 
 QUANTIZER_ORDER: dict[str, int] = {"f32": 0, "sq8": 1, "pq16": 2, "pq32": 3}
 STORAGE_ORDER: dict[str, int] = {"f32": 0, "only": 1, "rerank": 2}

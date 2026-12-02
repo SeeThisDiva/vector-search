@@ -34,7 +34,7 @@ pub const DEFAULT_PQ_RERANK_LADDER: [RerankDepthSpec; 5] = [
     RerankDepthSpec::FullBeam,
 ];
 
-/// Canonical full evaluation matrix arm IDs (`G5_DECISIONS.md` + `DESIGN.md` §5.3).
+/// Canonical full evaluation matrix arm IDs (`docs/BENCHMARKS.md` §5.2).
 pub const CANONICAL_MATRIX_ARM_IDS: [&str; 11] = [
     "f32_m16",
     "sq8_only_f32graph",
@@ -49,7 +49,7 @@ pub const CANONICAL_MATRIX_ARM_IDS: [&str; 11] = [
     "pq32_rerank_f32graph",
 ];
 
-/// Representative `M=16, efC=100` pilot arm IDs (`T4.6`).
+/// Representative `M=16, efC=100` pilot arm IDs.
 pub const PILOT_ARM_IDS: [&str; 8] = [
     "f32_m16",
     "sq8_only_f32graph",

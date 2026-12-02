@@ -512,7 +512,7 @@ fn phase6_sq8_way_b_parity_and_cancellation_diagnostic() {
         );
     }
 
-    // 3. Adversarial cancellation diagnostic (DESIGN.md §6.2):
+    // 3. Adversarial cancellation diagnostic (docs/design-notes/quantization.md §3.2):
     // Row 0 sits at 0.0 (anchoring min = 0.0), while cluster vectors & query sit at 10_000.0 + eps.
     let dim = 128_usize;
     let mut rows = Vec::new();

@@ -416,16 +416,16 @@ where
 
 /// Default per-query predicate evaluation limit for opaque closures (`predicate.bitset().is_none()`).
 ///
-/// Set to `4 * 4,096 = 16,384` based on the 100k SIFT1M pilot empirical tail distribution
-/// (`results/phase5/pilot/pilot_100k.json`, `results/phase5/PROPOSAL.md` §6):
+/// Set to `4 * 4,096 = 16,384` based on the 100k SIFT1M empirical tail distribution
+/// (`docs/design-notes/filtered-search.md` §3.2, `results/filtered/sensitivity_n100000.json`):
 /// - `0.0%` truncation on `S1_post_capped` (`overfetch_cap = 4096`, `max = 4,096`),
 /// - `0.0%` truncation across active 100k Strategy 2 winning points (Mode A `50%` `ef <= 600`
 ///   `max = 13,302`; Mode A `10%` `ef <= 100` `max = 12,565`; Mode B `50%` `ef <= 100` `max = 7,983`),
 /// - `>99%` pass rate on Mode B `50%` `ef = 600` (`p99 = 15,726`), while cutting off `54k+`
 ///   runaway traversals at low selectivity or disconnected correlated clusters.
 ///
-/// Origin: derived on `N = 100,000` (`M=16, efConstruction=100`); 1M tail behavior is spot-checked
-/// in the Phase 5 opaque-closure sensitivity step (`phase5` sensitivity suite).
+/// Origin: derived on `N = 100,000` (`M=16, efConstruction=100`); 1M tail behavior is verified
+/// in the opaque-closure sensitivity suite (`results/filtered/sensitivity_n1000000.json`).
 pub const DEFAULT_OPAQUE_EVAL_LIMIT: usize = 16_384;
 
 /// Query-time parameter settings for filtered approximate nearest neighbor search.

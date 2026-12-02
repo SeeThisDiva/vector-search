@@ -6,7 +6,7 @@ Exercises the compiled Rust `bench-filtered` binary (`--smoke --synthetic`), ver
 - Strict `S1_post_uncapped` gating (`sigma >= 0.05` only)
 - Sensitivity JSON (`h_max_sweep`, `overfetch_factor_sweep`, `opaque_eval_probes`)
 - Resumable run skipping cleanly (`newly_measured_count == 0`, `resumed_skipped_count == 6`)
-- `scripts/plot_filtered.py` chart generation (both multi-sigma + single-cell edge case, PNG + SVG)
+- `bench/python/scripts/plot_filtered.py` chart generation (both multi-sigma + single-cell edge case, PNG + SVG)
 """
 
 from __future__ import annotations
@@ -123,7 +123,7 @@ def test_filtered_synthetic_pipeline_resume_and_charts(tmp_path: Path) -> None:
     assert len(created) == 10
     assert_charts_created(charts_dir, EXPECTED_CHART_STEMS)
 
-    # Single-cell CLI smoke test via scripts/plot_filtered.py
+    # Single-cell CLI smoke test via bench/python/scripts/plot_filtered.py
     single_dir = tmp_path / "single_cell"
     single_charts = tmp_path / "single_charts"
     single_dir.mkdir(parents=True, exist_ok=True)

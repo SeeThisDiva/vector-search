@@ -148,7 +148,7 @@ impl HnswConfig {
 
 /// Search candidate pairing a distance score with a 0-indexed node ID.
 ///
-/// Implements canonical `(distance, id)` total ordering matching Phase 1 (`ExactKnn`):
+/// Implements canonical `(distance, id)` total ordering matching [`crate::exact_knn::ExactKnn`]:
 /// smaller distances sort as `Less`; on identical distances, smaller IDs sort as `Less`.
 #[derive(Debug, Clone, Copy)]
 pub struct Candidate {

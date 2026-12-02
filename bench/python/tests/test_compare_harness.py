@@ -287,8 +287,8 @@ def test_matched_recall_interpolation_and_no_extrapolation() -> None:
     assert by_target[0.999]["faiss"] is None
 
 
-def test_cli_synthetic_end_to_end_and_plot_phase7(tmp_path: Path) -> None:
-    """Run CLI benchmark (--synthetic, --profile-rss-isolated, multithread) and plot_phase7.py."""
+def test_cli_synthetic_end_to_end_and_plot_compare(tmp_path: Path) -> None:
+    """Run CLI benchmark (--synthetic, --profile-rss-isolated, multithread) and bench/python/scripts/plot_compare.py."""
     results_dir = tmp_path / "results"
     charts_dir = tmp_path / "charts"
     faiss_only_dir = tmp_path / "faiss_only"

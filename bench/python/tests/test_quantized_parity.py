@@ -1,6 +1,6 @@
-"""Independent NumPy SQ8/PQ reference implementation, parity tests, and Phase 6 plotter tests.
+"""Independent NumPy SQ8/PQ reference implementation, parity tests, and quantized plotter tests.
 
-Covers Milestone M4 Tasks T4.7b and T4.9:
+Covers:
 - Pure NumPy reference implementations for SQ8 per-dimension min/max calibration,
   encoding, decoding, Kernel A asymmetric L2^2, symmetric u8-u8 L2^2, and inner product.
 - Pure NumPy reference implementations for PQ training (deterministic subsampling,
@@ -8,11 +8,11 @@ Covers Milestone M4 Tasks T4.7b and T4.9:
   encoding, ADC lookup tables, and direct centroid reconstruction scoring.
 - Reranking pipeline invariance (`R = k` equals `R = None`) vs recall lift (`R > k`,
   and `R = N` exact match) on deterministic synthetic clustered data.
-- End-to-end tests of `scripts/plot_phase6.py` (full matrix, partial subset runs,
-  Phase 4 baseline merge, scale auto-discovery, and deterministic SVG output) into `tmp_path`.
+- End-to-end tests of `bench/python/scripts/plot_quantized.py` (full matrix, partial subset runs,
+  HNSW sweep baseline merge, scale auto-discovery, and deterministic SVG output) into `tmp_path`.
 
-Note: Includes both pure NumPy unit checks and live cross-binary Rust `phase6` CLI parity
-and end-to-end `scripts/plot_phase6.py` integration verification with 0 skipped tests.
+Note: Includes both pure NumPy unit checks and live cross-binary Rust `bench-quant` CLI parity
+and end-to-end `bench/python/scripts/plot_quantized.py` integration verification with 0 skipped tests.
 """
 
 from __future__ import annotations
@@ -837,7 +837,7 @@ def test_rerank_r_equals_k_invariance_and_r_gt_k_lift() -> None:
 
 
 # ============================================================================
-# End-to-End Plotter Tests (`scripts/plot_phase6.py`)
+# End-to-End Plotter Tests (`bench/python/scripts/plot_quantized.py`)
 # ============================================================================
 
 
@@ -930,8 +930,8 @@ def _make_synthetic_arm_json(
     return payload
 
 
-def test_plot_phase6_end_to_end_synthetic_full_matrix(tmp_path: Path) -> None:
-    """Run scripts/plot_phase6.py end-to-end on synthetic SQ8 + PQ + f32 JSON reports."""
+def test_plot_quantized_end_to_end_synthetic_full_matrix(tmp_path: Path) -> None:
+    """Run bench/python/scripts/plot_quantized.py end-to-end on synthetic SQ8 + PQ + f32 JSON reports."""
     results_dir = tmp_path / "results"
     charts_dir = tmp_path / "charts"
     results_dir.mkdir(parents=True, exist_ok=True)
@@ -1081,8 +1081,8 @@ def test_plot_phase6_end_to_end_synthetic_full_matrix(tmp_path: Path) -> None:
     assert_charts_created(charts_dir, EXPECTED_PHASE6_CHART_STEMS)
 
 
-def test_plot_phase6_partial_subset_and_phase4_baseline_merge(tmp_path: Path) -> None:
-    """Verify partial subset run (SQ8-only without PQ/rerank/query RSS) + Phase 4 merge."""
+def test_plot_quantized_partial_subset_and_sweep_baseline_merge(tmp_path: Path) -> None:
+    """Verify partial subset run (SQ8-only without PQ/rerank/query RSS) + HNSW sweep baseline merge."""
     results_dir = tmp_path / "partial"
     phase4_dir = tmp_path / "phase4"
     charts_dir = tmp_path / "charts_partial"
@@ -1167,7 +1167,7 @@ def test_plot_phase6_partial_subset_and_phase4_baseline_merge(tmp_path: Path) ->
     assert_charts_created(charts_dir, EXPECTED_PHASE6_CHART_STEMS)
 
 
-def test_plot_phase6_deterministic_svg_and_multiscale_error(tmp_path: Path) -> None:
+def test_plot_quantized_deterministic_svg_and_multiscale_error(tmp_path: Path) -> None:
     """Verify deterministic SVG output across repeated runs and ValueError on ambiguous scales."""
     results_dir = tmp_path / "multi"
     out_a = tmp_path / "charts_a"

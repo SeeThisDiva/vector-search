@@ -1,9 +1,9 @@
-//! Integration & CLI Tests for Phase 7 Rust Benchmark Binary (`src/bin/phase7.rs`).
+//! Integration & CLI Tests for the `bench-vs-faiss` Rust Benchmark Binary (`bench/src/bin/bench_vs_faiss.rs`).
 //!
 //! Verifies:
 //! 1. Single-thread Mode 1 (`search_batch_parallel`) + Mode 2 (`search_batch_timed_with_tracker`)
 //!    execution on `--synthetic`, exact recall parity, `ffi_delta_us == 0.0`,
-//!    `instant_overhead_us`, and canonical JSON schema matching `scripts/plot_phase7.py`.
+//!    `instant_overhead_us`, and canonical JSON schema matching `bench/python/scripts/plot_compare.py`.
 //! 2. `--no-keep-pruned-shrink` behavior (`keep_pruned_shrink = false`, distinct
 //!    `graph_fingerprint`, and `-nkp` / `C2-nkp` `config_id` naming) plus `--config-id` override.
 //! 3. Multi-thread Mode 1 (`--compare-mode multithread --threads 4`) emitting `mode2_per_query: null`

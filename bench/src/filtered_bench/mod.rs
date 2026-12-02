@@ -46,16 +46,16 @@ pub use sensitivity::run_1m_opaque_spotcheck;
 pub const PRED_GEN_VERSION: u32 = 1;
 /// Filtered exact ground truth cache schema version.
 pub const GT_GEN_VERSION: u32 = 1;
-/// Default top-k count evaluated across Phase 5.
+/// Default top-k count evaluated across filtered benchmarks.
 pub const DEFAULT_K: usize = 10;
 /// Default deterministic seed for attribute / shuffle generation.
 pub const DEFAULT_ATTR_SEED: u64 = 42;
-/// Default timed repetition count after 1 untimed warmup pass (Gate G4.5 Decision 1).
+/// Default timed repetition count after 1 untimed warmup pass (`docs/design-notes/benchmark-methodology.md` §3).
 pub const DEFAULT_REPS: usize = 5;
 
-/// Canonical reference HNSW build parameter `M` for Phase 5 (`PROPOSAL.md`).
+/// Canonical reference HNSW build parameter `M` (`docs/design-notes/filtered-search.md` §1.2).
 pub const HNSW_M: usize = 16;
-/// Canonical reference HNSW build parameter `efConstruction` for Phase 5 (`PROPOSAL.md`).
+/// Canonical reference HNSW build parameter `efConstruction` (`docs/design-notes/filtered-search.md` §1.2).
 pub const HNSW_EF_CONSTRUCTION: usize = 100;
 /// Canonical reference HNSW build RNG seed.
 pub const HNSW_BUILD_SEED: u64 = 42;
@@ -65,14 +65,14 @@ pub const S1_OVERFETCH_CAP: usize = 4_096;
 /// Minimum selectivity where Strategy 1 uncapped ($K'_{\max} = N$) is evaluated under Option C.
 pub const S1_UNCAPPED_SIGMA_MIN: f64 = 0.05;
 
-/// Full 12-point logarithmic selectivity ladder (`DESIGN.md` §4.3).
+/// Full 12-point logarithmic selectivity ladder (`docs/BENCHMARKS.md` §4).
 pub const SELECTIVITY_LADDER_12: [f64; 12] = [
     0.0005, 0.001, 0.002, 0.005, 0.01, 0.02, 0.035, 0.05, 0.075, 0.10, 0.20, 0.50,
 ];
 /// Standard 4-tier smoke selectivity ladder (`50%, 10%, 1%, 0.1%`).
 pub const SMOKE_SELECTIVITY_LADDER: [f64; 4] = [0.50, 0.10, 0.01, 0.001];
 
-/// Strategy 2 `efSearch` ladder (`DESIGN.md` §4.3).
+/// Strategy 2 `efSearch` ladder (`docs/BENCHMARKS.md` §4).
 pub const S2_EF_LADDER: [usize; 6] = [20, 50, 100, 200, 400, 600];
 /// Strategy 1 capped `efSearch` ladder at high selectivity ($\sigma \ge 5\%$).
 pub const S1_CAP_EF_HIGH_SIGMA: [usize; 3] = [20, 100, 600];

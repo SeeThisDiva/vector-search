@@ -16,7 +16,7 @@ pub const S_CLUST_DEFAULT: u64 = 0xCBF2_9CE4_8422_2325;
 
 /// Generates a deterministic independent (Bernoulli) bitset (Mode A).
 ///
-/// Follows DESIGN.md Algorithm 1:
+/// Follows `docs/design-notes/filtered-search.md` §2.2 (Mode A):
 /// 1. Computes target count $K_\sigma = \lfloor \sigma \cdot N \rfloor$.
 /// 2. Deterministically shuffles indices $0..N-1$ using Fisher-Yates with `DeterministicRng::new(seed)`.
 /// 3. Activates the first $K_\sigma$ shuffled indices.
@@ -295,7 +295,7 @@ fn generate_mode_b_bitset_core(
 
 /// Generates a deterministic cluster-correlated bitset (Mode B) with detailed metadata.
 ///
-/// Follows DESIGN.md Algorithm 2 with exact shortfall calibration:
+/// Follows `docs/design-notes/filtered-search.md` §2.2 (Mode B) with exact shortfall calibration:
 /// 1. $K_\sigma = \lfloor \sigma \cdot N \rfloor$.
 /// 2. Centroid count $C = \max(64, \lfloor 2.0 / \sigma \rfloor)$, clamped to $C \le N$.
 /// 3. Centroids chosen via deterministic $K$-means++ with `seed_clust`.
@@ -306,7 +306,7 @@ fn generate_mode_b_bitset_core(
 ///
 /// Guaranteed exact popcount $K_\sigma = \lfloor \sigma \cdot N \rfloor$ with zero variance.
 ///
-/// Note: `_seed_attr` is retained for signature compatibility with Task T3.2 callers.
+/// Note: `_seed_attr` is retained for signature symmetry with [`generate_mode_a_bitset`].
 ///
 /// # Panics
 /// Panics if `selectivity` is not in $[0.0, 1.0]$ or is NaN.
@@ -321,7 +321,7 @@ pub fn generate_mode_b_bitset_detailed(
 
 /// Generates a deterministic cluster-correlated bitset (Mode B) with default centroid seed.
 ///
-/// Signature matching Task T3.2 specification:
+/// Convenience wrapper around [`generate_mode_b_bitset_with_seed`] using [`S_CLUST_DEFAULT`]:
 /// `generate_mode_b_bitset(vectors: &RowMatrix<f32>, selectivity: f64, seed_attr: u64) -> DenseBitset`
 #[must_use]
 pub fn generate_mode_b_bitset(

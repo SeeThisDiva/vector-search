@@ -55,8 +55,9 @@ data/**/*.tar.gz
 data/**/*.part
 data/**/*.json
 
-# Filtered 10k smoke and uncurated Linux scratch artifacts
+# Filtered 10k smoke, pilot, and uncurated Linux scratch artifacts
 results/**/smoke/
+results/**/pilot/
 results/compare_linux/
 
 # Operating System files

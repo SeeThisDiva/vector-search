@@ -1,5 +1,5 @@
 //! Product Quantization (`PQ`) trainer, codebook, safe ADC/SDC kernels, streaming `.fvecs`
-//! builder, and lifetime-free [`HnswPqIndex`] (`T4.4` & `T4.5`).
+//! builder, and lifetime-free [`HnswPqIndex`].
 //!
 //! All distance kernels and Lloyd/`k`-means++ training routines are 100% safe Rust
 //! (`#![forbid(unsafe_code)]`, `std`-only) using `as_chunks::<256>()` + `as_chunks::<8>()`

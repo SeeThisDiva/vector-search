@@ -1,5 +1,5 @@
 //! 8-bit Scalar Quantization (`SQ8`) calibrator, safe SIMD-friendly kernels, two-pass
-//! streaming `.fvecs` encoder, and lifetime-free [`HnswSq8Index`] (`T4.2` & `T4.3`).
+//! streaming `.fvecs` encoder, and lifetime-free [`HnswSq8Index`].
 //!
 //! All distance kernels are 100% safe Rust (`#![forbid(unsafe_code)]`, `std`-only) using
 //! `as_chunks::<8>()` 8-way unrolling and zero per-dimension float divisions in hot loops.
@@ -427,7 +427,7 @@ pub fn l2_squared_sq8_shifted(q_shifted: &[f32], scales: &[f32], code: &[u8]) ->
     }
 }
 
-/// Safe 8-way unrolled Kernel B (`NormExpanded`, `T4.2` ablation):
+/// Safe 8-way unrolled Kernel B (`NormExpanded`, see `docs/design-notes/quantization.md` §3.2):
 /// `q_norm_sq + base_norm_sq - 2.0 * sum_j q_scaled[j] * f32::from(code[j])`
 /// where `q_scaled[j] = (q[j] - min[j]) * scales[j]`, `q_norm_sq = ||q - min||^2`,
 /// and `base_norm_sq = ||scales * code||^2`.

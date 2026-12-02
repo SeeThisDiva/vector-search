@@ -1,5 +1,5 @@
-//! Lifetime-free compact HNSW graph (`T1.7` flat `u32` arenas) and static-dispatch
-//! quantization traits (`T4.1`).
+//! Lifetime-free compact HNSW graph (flat `u32` layer arenas) and static-dispatch
+//! quantization traits.
 //!
 //! Provides two graph acquisition paths:
 //! 1. [`CompactHnswGraph::from_hnsw_index`] (`Float32GraphThenQuantize`) — clones topology via
@@ -355,7 +355,7 @@ impl<Q: Default> QuantizedSearchScratch<Q> {
     }
 }
 
-/// Lifetime-free compact HNSW graph storing `T1.7` flat `u32` layer arenas.
+/// Lifetime-free compact HNSW graph storing flat `u32` layer arenas.
 #[derive(Debug, Clone)]
 pub struct CompactHnswGraph {
     metric: Metric,

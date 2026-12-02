@@ -385,7 +385,7 @@ impl ExactKnn {
     /// Multi-threaded batch ground-truth computation using `std::thread::scope`.
     ///
     /// Produces bit-for-bit identical `(indices, distances)` to single-threaded `search()`
-    /// while scaling across CPU cores for large datasets (e.g., 1M vectors in Phase 3).
+    /// while scaling across CPU cores for large datasets (e.g., 1M SIFT vectors).
     pub fn search_parallel(
         &self,
         queries: &RowMatrix<f32>,
