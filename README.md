@@ -1,6 +1,7 @@
 # Vector Search: HNSW from Scratch in Safe Rust
 
 [![CI](https://github.com/SeeThisDiva/vector-search/actions/workflows/ci.yml/badge.svg)](https://github.com/SeeThisDiva/vector-search/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 A `#![forbid(unsafe_code)]`, zero-dependency (`std`-only) Rust HNSW approximate nearest neighbor library with filtered search and SQ8/PQ quantization, benchmarked and parity-tested against FAISS and INRIA Texmex SIFT ground truth.
 
