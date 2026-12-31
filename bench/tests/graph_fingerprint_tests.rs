@@ -374,7 +374,7 @@ fn test_adv_golden_fixture_corruption_query_hash_when_queries_match() {
         seed: 42,
         ..Default::default()
     };
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, cfg).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, cfg).unwrap();
     let actual_fp = index.graph_fingerprint();
 
     // Compute real query hash for 50 queries
@@ -478,7 +478,7 @@ fn test_adv_golden_fixture_results_array_corruption_detected() {
         seed: 42,
         ..Default::default()
     };
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, cfg).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, cfg).unwrap();
     let actual_fp = index.graph_fingerprint();
 
     // 1. Corrupted candidate IDs must fail verification

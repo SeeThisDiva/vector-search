@@ -11,21 +11,20 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::distance::Metric;
+use crate::distance::{format_metric_output_distance, Metric};
 use crate::error::{Result, VectorSearchError};
 use crate::hnsw::{HnswConfig, HnswIndex};
 use crate::matrix::RowMatrix;
 use crate::rng::DeterministicRng;
 
 use super::graph::{
-    CompactHnswGraph, Neighbor, QuantizedBuildMode, QuantizedBuildTimings, QuantizedDistanceSource,
-    QuantizedMemoryProfile, QuantizedSearchScratch, QuantizedStorageMode, TimedQuantizedSearch,
+    CompactHnswGraph, QuantizedBuildMode, QuantizedBuildTimings, QuantizedDistanceSource,
+    QuantizedMemoryProfile, QuantizedSearchScratch, QuantizedStorageMode,
 };
 use super::{
-    format_metric_output_distance, impl_quantized_index_common, inspect_streaming_fvecs,
-    metric_from_u8, metric_to_u8, read_f32_vec, read_index_snapshot, read_magic, read_u64, read_u8,
-    read_usize_u64, stream_fvecs_bounded, validate_base_matrix, write_f32_slice,
-    write_index_snapshot, write_u64, write_u8,
+    inspect_streaming_fvecs, metric_from_u8, metric_to_u8, read_f32_vec, read_magic, read_u64,
+    read_u8, read_usize_u64, stream_fvecs_bounded, validate_base_matrix, write_f32_slice,
+    write_u64, write_u8, QuantizedHnswIndex, QuantizedSnapshotCodec,
 };
 
 /// Fixed number of centroids per PQ subspace (`K = 256` for 8-bit `u8` codes).
@@ -602,7 +601,6 @@ struct LloydSubspaceScratch {
     centers: Vec<f64>,
     min_sq_dist: Vec<f64>,
     assign: Vec<usize>,
-    prev_assign: Vec<usize>,
     counts: Vec<usize>,
     cluster_sums: Vec<f64>,
     cluster_sse: Vec<f64>,
@@ -614,7 +612,6 @@ impl LloydSubspaceScratch {
             centers: vec![0.0_f64; k_effective * d_sub],
             min_sq_dist: vec![0.0_f64; n_train],
             assign: vec![0_usize; n_train],
-            prev_assign: vec![0_usize; n_train],
             counts: vec![0_usize; k_effective],
             cluster_sums: vec![0.0_f64; k_effective * d_sub],
             cluster_sse: vec![0.0_f64; k_effective],
@@ -774,7 +771,6 @@ fn train_subspace(
         }
 
         prev_mse = mse;
-        scratch.prev_assign.copy_from_slice(&scratch.assign);
         has_prev_assign = true;
     }
 
@@ -942,6 +938,20 @@ fn sample_train_indices(
     rng: &mut DeterministicRng,
 ) -> Vec<usize> {
     let n_train = n_total.min(max_train_vectors);
+    if n_train < n_total / 4 {
+        // Sparse partial Fisher-Yates: O(n_train) memory with the exact same RNG draw
+        // sequence and output permutation as the dense implementation.
+        let mut overrides = std::collections::HashMap::<usize, usize>::with_capacity(n_train * 2);
+        let mut out = Vec::with_capacity(n_train);
+        for i in 0..n_train {
+            let j = i + rng.next_usize(n_total - i);
+            let val_i = overrides.get(&i).copied().unwrap_or(i);
+            let val_j = overrides.get(&j).copied().unwrap_or(j);
+            overrides.insert(j, val_i);
+            out.push(val_j);
+        }
+        return out;
+    }
     let mut indices: Vec<usize> = (0..n_total).collect();
     if n_train < n_total {
         for i in 0..n_train {
@@ -1643,17 +1653,22 @@ fn build_sdc_table(codebook: &PqCodebook, metric: Metric) -> Vec<f32> {
     sdc
 }
 
+impl QuantizedSnapshotCodec for PqVectors {
+    const SNAPSHOT_MAGIC: &'static [u8; 8] = PQ_SNAPSHOT_MAGIC;
+    const INDEX_LABEL: &'static str = "HnswPqIndex";
+
+    fn write_vectors_to<W: Write>(&self, writer: &mut W) -> Result<()> {
+        self.write_to(writer)
+    }
+
+    fn read_vectors_from<R: Read>(reader: &mut R) -> Result<Self> {
+        Self::read_from(reader)
+    }
+}
+
 /// Lifetime-free Product Quantization HNSW index separating memory-first (`QuantizedOnly`)
 /// from optional exact top-`R` reranking (`WithExactRerank`).
-#[derive(Debug, Clone)]
-pub struct HnswPqIndex {
-    graph: CompactHnswGraph,
-    vectors: PqVectors,
-    raw_base: Option<Arc<RowMatrix<f32>>>,
-    build_mode: QuantizedBuildMode,
-    storage_mode: QuantizedStorageMode,
-    build_timings: PqBuildTimings,
-}
+pub type HnswPqIndex = QuantizedHnswIndex<PqVectors>;
 
 impl HnswPqIndex {
     /// Builds a PQ HNSW index from `base`.
@@ -1677,8 +1692,7 @@ impl HnswPqIndex {
             QuantizedBuildMode::Float32GraphThenQuantize => {
                 let t_graph = Instant::now();
                 let f32_index = HnswIndex::build(base, metric, config)?;
-                let graph = CompactHnswGraph::from_hnsw_index(&f32_index);
-                drop(f32_index);
+                let graph = f32_index.into_graph();
                 let graph_s = t_graph.elapsed().as_secs_f64();
 
                 let (vectors, train_s, enc_s) =
@@ -1702,19 +1716,19 @@ impl HnswPqIndex {
             QuantizedStorageMode::WithExactRerank => Some(Arc::new(base.clone())),
         };
 
-        Ok(Self {
+        Ok(Self::from_parts(
             graph,
             vectors,
             raw_base,
             build_mode,
             storage_mode,
-            build_timings: PqBuildTimings {
-                train_time_s,
-                encode_time_s,
-                graph_build_time_s,
+            QuantizedBuildTimings {
+                calibration_or_train_s: train_time_s,
+                encode_s: encode_time_s,
+                graph_build_s: graph_build_time_s,
                 total_s: total_start.elapsed().as_secs_f64(),
             },
-        })
+        ))
     }
 
     /// Builds a PQ HNSW index sharing an already-allocated `Arc<RowMatrix<f32>>` without
@@ -1766,56 +1780,19 @@ impl HnswPqIndex {
         let vectors = sdc_source.into_pq_vectors();
         let graph_build_time_s = t_graph.elapsed().as_secs_f64();
 
-        Ok(Self {
+        Ok(Self::from_parts(
             graph,
             vectors,
-            raw_base: None,
-            build_mode: QuantizedBuildMode::QuantizedDirect,
-            storage_mode: QuantizedStorageMode::QuantizedOnly,
-            build_timings: PqBuildTimings {
-                train_time_s,
-                encode_time_s,
-                graph_build_time_s,
+            None,
+            QuantizedBuildMode::QuantizedDirect,
+            QuantizedStorageMode::QuantizedOnly,
+            QuantizedBuildTimings {
+                calibration_or_train_s: train_time_s,
+                encode_s: encode_time_s,
+                graph_build_s: graph_build_time_s,
                 total_s: total_start.elapsed().as_secs_f64(),
             },
-        })
-    }
-
-    impl_quantized_index_common!(HnswPqIndex, PqVectors, PqQueryState);
-
-    /// Writes a deterministic quantized-only snapshot to a binary stream.
-    pub fn write_to<W: Write>(&self, writer: &mut W) -> Result<()> {
-        write_index_snapshot(
-            writer,
-            PQ_SNAPSHOT_MAGIC,
-            self.build_mode,
-            self.build_timings.to_quantized_timings(),
-            &self.graph,
-            |w| self.vectors.write_to(w),
-        )
-    }
-
-    /// Reads and validates a quantized-only snapshot from a binary stream.
-    pub fn read_from<R: Read>(reader: &mut R) -> Result<Self> {
-        let (graph, vectors, build_mode, timings) = read_index_snapshot(
-            reader,
-            PQ_SNAPSHOT_MAGIC,
-            "HnswPqIndex",
-            PqVectors::read_from,
-        )?;
-        Ok(Self {
-            graph,
-            vectors,
-            raw_base: None,
-            build_mode,
-            storage_mode: QuantizedStorageMode::QuantizedOnly,
-            build_timings: PqBuildTimings {
-                train_time_s: timings.calibration_or_train_s,
-                encode_time_s: timings.encode_s,
-                graph_build_time_s: timings.graph_build_s,
-                total_s: timings.total_s,
-            },
-        })
+        ))
     }
 
     /// Reference to the trained [`PqCodebook`].
@@ -1836,14 +1813,19 @@ impl HnswPqIndex {
     #[inline]
     #[must_use]
     pub fn build_timings(&self) -> PqBuildTimings {
-        self.build_timings
+        PqBuildTimings {
+            train_time_s: self.build_timings.calibration_or_train_s,
+            encode_time_s: self.build_timings.encode_s,
+            graph_build_time_s: self.build_timings.graph_build_s,
+            total_s: self.build_timings.total_s,
+        }
     }
 
     /// Phase-level build timings converted to [`QuantizedBuildTimings`].
     #[inline]
     #[must_use]
     pub fn quantized_build_timings(&self) -> QuantizedBuildTimings {
-        self.build_timings.to_quantized_timings()
+        self.build_timings
     }
 
     /// Number of PQ subspaces (`M_pq`).
@@ -2053,5 +2035,49 @@ fn sub_dot_f32_fast(a: &[f32], b: &[f32]) -> f32 {
             f64_sum += f64::from(va) * f64::from(vb);
         }
         f64_sum as f32
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_train_indices_dense_ref(
+        n_total: usize,
+        max_train_vectors: usize,
+        rng: &mut DeterministicRng,
+    ) -> Vec<usize> {
+        let n_train = n_total.min(max_train_vectors);
+        let mut indices: Vec<usize> = (0..n_total).collect();
+        if n_train < n_total {
+            for i in 0..n_train {
+                let j = i + rng.next_usize(n_total - i);
+                indices.swap(i, j);
+            }
+            indices.truncate(n_train);
+        }
+        indices
+    }
+
+    #[test]
+    fn test_sparse_sample_train_indices_matches_dense_bit_exact() {
+        for (n_total, max_train, seed) in [
+            (100, 10, 42),
+            (1_000, 1, 7),
+            (1_000, 249, 123),
+            (1_000, 250, 123),
+            (1_000, 500, 999),
+            (1_000, 1_500, 1),
+        ] {
+            let mut rng_sparse = DeterministicRng::new(seed);
+            let mut rng_dense = DeterministicRng::new(seed);
+            let sparse = sample_train_indices(n_total, max_train, &mut rng_sparse);
+            let dense = sample_train_indices_dense_ref(n_total, max_train, &mut rng_dense);
+            assert_eq!(
+                sparse, dense,
+                "mismatch for n_total={n_total}, max_train={max_train}, seed={seed}"
+            );
+            assert_eq!(rng_sparse.next_u64(), rng_dense.next_u64());
+        }
     }
 }

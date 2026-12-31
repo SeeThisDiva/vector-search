@@ -5,12 +5,12 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use crate::dataset::{load_or_download_sift_with_options, DatasetSource, SiftPreset};
 use crate::hardware::{
     current_utc_rfc3339, detect_hardware, get_peak_rss_mb, peak_rss_measurement_method,
     HardwareInfo,
 };
 use crate::json_util::{escape_json, opt_path_json};
-use vector_search::dataset::{load_or_download_sift_with_options, DatasetSource, SiftPreset};
 use vector_search::distance::Metric;
 use vector_search::error::{Result, VectorSearchError};
 use vector_search::exact_knn::ExactKnn;
@@ -712,7 +712,7 @@ pub fn run_phase3_benchmark(config: &Phase3Config) -> Result<Phase3Report> {
         num_base, config.m, effective_m_max0, config.ef_construction
     );
     let t_build_start = Instant::now();
-    let mut index = HnswIndex::build(&loaded.base, config.metric, hnsw_cfg.clone())?;
+    let index = HnswIndex::build(&loaded.base, config.metric, hnsw_cfg.clone())?;
     let build_time_s = t_build_start.elapsed().as_secs_f64();
     let build_qps = (num_base as f64) / build_time_s;
     let max_layer = index.max_layer();

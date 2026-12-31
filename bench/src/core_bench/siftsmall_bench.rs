@@ -5,9 +5,9 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
+use crate::dataset::{DatasetSource, SiftPreset};
 use crate::hardware::{detect_hardware, HardwareInfo};
 use crate::json_util::escape_json;
-use vector_search::dataset::{DatasetSource, SiftPreset};
 use vector_search::distance::Metric;
 use vector_search::error::{Result, VectorSearchError};
 use vector_search::exact_knn::ExactKnn;
@@ -303,10 +303,10 @@ pub fn verify_reproducibility_with_metric(
     k: usize,
     ef_search: usize,
 ) -> Result<()> {
-    let mut index1 = HnswIndex::build(base, metric, config.clone())?;
+    let index1 = HnswIndex::build(base, metric, config.clone())?;
     let res1 = index1.search_batch(query, k, ef_search)?;
 
-    let mut index2 = HnswIndex::build(base, metric, config.clone())?;
+    let index2 = HnswIndex::build(base, metric, config.clone())?;
     let res2 = index2.search_batch(query, k, ef_search)?;
 
     if index1.max_layer() != index2.max_layer() {
@@ -406,7 +406,7 @@ pub fn run_phase2_benchmark(config: &Phase2Config) -> Result<Phase2Report> {
     };
 
     let t_build = Instant::now();
-    let mut hnsw = HnswIndex::build(&loaded.base, config.metric, hnsw_cfg.clone())?;
+    let hnsw = HnswIndex::build(&loaded.base, config.metric, hnsw_cfg.clone())?;
     let build_time_s = t_build.elapsed().as_secs_f64();
 
     // 4. Warmup HNSW

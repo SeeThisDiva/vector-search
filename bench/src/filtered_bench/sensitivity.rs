@@ -7,9 +7,9 @@ use std::fs;
 use std::path::Path;
 
 use crate::core_bench::{append_hardware_json, detect_provenance, ReportProvenance};
+use crate::dataset::LoadedDataset;
 use crate::hardware::{current_utc_rfc3339, detect_hardware, HardwareInfo};
 use crate::json_util::escape_json;
-use vector_search::dataset::LoadedDataset;
 use vector_search::distance::Metric;
 use vector_search::error::Result;
 use vector_search::exact_knn::FilteredExactKnn;

@@ -85,15 +85,15 @@ pub fn run_phase5_matrix(config: &Phase5MatrixConfig) -> Result<Phase5Summary> {
     let expected_dim = if config.synthetic {
         config.synthetic_dim
     } else {
-        vector_search::dataset::SiftPreset::Sift1M.expected_dim()
+        crate::dataset::SiftPreset::Sift1M.expected_dim()
     };
     let expected_num_query_total = if config.synthetic {
         config.synthetic_queries.unwrap_or(100)
     } else {
         let preset = if config.scale <= 10_000 {
-            vector_search::dataset::SiftPreset::SiftSmall
+            crate::dataset::SiftPreset::SiftSmall
         } else {
-            vector_search::dataset::SiftPreset::Sift1M
+            crate::dataset::SiftPreset::Sift1M
         };
         config
             .synthetic_queries

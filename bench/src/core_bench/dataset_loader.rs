@@ -7,11 +7,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use vector_search::dataset::{
-    generate_synthetic_sift, load_custom_dataset, load_custom_dataset_with_options,
-    load_or_download_sift, load_or_download_sift_with_options, DatasetSource, LoadedDataset,
-    SiftPreset,
+use crate::dataset::{
+    load_custom_dataset, load_custom_dataset_with_options, load_or_download_sift,
+    load_or_download_sift_with_options, DatasetSource, LoadedDataset, SiftPreset,
 };
+use vector_search::dataset::generate_synthetic_sift;
 use vector_search::error::{Result, VectorSearchError};
 
 /// Dataset selection mode for Phase 1–3 execution.

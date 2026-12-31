@@ -12,11 +12,11 @@ use std::time::Instant;
 
 use crate::cli_util::{next_str, parse_csv_list, parse_next};
 use crate::core_bench::{detect_provenance, ReportProvenance};
+use crate::dataset::{load_or_download_sift_with_options, SiftPreset};
 use crate::hardware::{detect_hardware, get_peak_rss_mb, HardwareInfo};
 use crate::json_util::{escape_json, write_file_with_parents};
 use vector_search::dataset::{
-    generate_mode_a_bitset, generate_mode_b_bitset_detailed, load_or_download_sift_with_options,
-    read_ivecs, SiftPreset, S_CLUST_DEFAULT,
+    generate_mode_a_bitset, generate_mode_b_bitset_detailed, read_ivecs, S_CLUST_DEFAULT,
 };
 use vector_search::distance::{l2_squared, Metric};
 use vector_search::error::{Result, VectorSearchError};

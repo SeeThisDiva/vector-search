@@ -64,24 +64,7 @@ impl Ord for HeapCandidate {
 }
 
 fn validate_base_matrix(base_vectors: &RowMatrix<f32>) -> Result<()> {
-    if base_vectors.rows() == 0 || base_vectors.cols() == 0 {
-        return Err(VectorSearchError::InvalidArgument(
-            "base_vectors cannot be empty (rows and cols must be > 0)".to_string(),
-        ));
-    }
-    if i32::try_from(base_vectors.rows()).is_err() {
-        return Err(VectorSearchError::InvalidArgument(format!(
-            "base_vectors row count {} exceeds i32::MAX",
-            base_vectors.rows()
-        )));
-    }
-    if let Some(pos) = base_vectors.as_slice().iter().position(|v| !v.is_finite()) {
-        let row = pos / base_vectors.cols();
-        let col = pos % base_vectors.cols();
-        return Err(VectorSearchError::InvalidArgument(format!(
-            "base_vectors contains non-finite value (NaN/Inf) at ({row}, {col})"
-        )));
-    }
+    crate::matrix::validate_f32_base_matrix(base_vectors, i32::MAX as usize, "i32::MAX")?;
     Ok(())
 }
 

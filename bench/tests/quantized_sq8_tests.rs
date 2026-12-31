@@ -244,7 +244,7 @@ fn phase6_build_with_source_f32_adapter_matches_hnsw_index_bit_for_bit() {
                 seed: 42,
                 ..Default::default()
             };
-            let mut hnsw = HnswIndex::build(&base, metric, cfg.clone()).unwrap();
+            let hnsw = HnswIndex::build(&base, metric, cfg.clone()).unwrap();
             let adapter = F32SourceAdapter {
                 matrix: &base,
                 metric,
@@ -1054,7 +1054,7 @@ fn phase6_sq8_zero_allocation_query_hot_path() {
     let cap_rerank = scratch.rerank_candidates.capacity();
     let cap_qstate = scratch.query_state.capacity();
 
-    assert!(cap_frontier >= base.rows());
+    assert!(cap_frontier >= max_ef);
     assert!(cap_results > max_ef);
     assert!(cap_raw > max_ef);
     assert!(cap_rerank > max_ef);
@@ -1134,7 +1134,7 @@ fn phase6_sq8_siftsmall_smoke_if_present() {
     let exact = ExactKnn::from_base(Metric::L2Squared, loaded.base.clone()).unwrap();
     let gt = exact.search(&loaded.query, k).unwrap();
 
-    let mut f32_idx = HnswIndex::build(&loaded.base, Metric::L2Squared, cfg.clone()).unwrap();
+    let f32_idx = HnswIndex::build(&loaded.base, Metric::L2Squared, cfg.clone()).unwrap();
     let f32_res = f32_idx.search_batch(&loaded.query, k, ef).unwrap();
     let f32_recall = compute_recall_at_k(&f32_res.indices, &gt.indices, k).unwrap();
 

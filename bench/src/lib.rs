@@ -5,6 +5,7 @@
 
 pub mod cli_util;
 pub mod core_bench;
+pub mod dataset;
 pub mod filtered_bench;
 pub mod hardware;
 pub mod json_util;

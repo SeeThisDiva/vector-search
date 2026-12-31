@@ -2,12 +2,14 @@
 
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::error::{Result, VectorSearchError};
 use crate::matrix::RowMatrix;
 
 pub(crate) const IO_BUF_CAPACITY: usize = 256 * 1024;
+static TEMP_FILE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 pub(crate) fn ensure_parent_dir(path: &Path) -> Result<()> {
     if let Some(parent) = path.parent() {
@@ -16,6 +18,41 @@ pub(crate) fn ensure_parent_dir(path: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// Writes a file atomically by writing to a unique sibling temp file, flushing, and renaming.
+/// Removes the temp file on any write/flush/rename error so partial artifacts never remain.
+pub(crate) fn write_file_atomic<F>(path: &Path, write_fn: F) -> Result<()>
+where
+    F: FnOnce(&mut BufWriter<File>) -> Result<()>,
+{
+    ensure_parent_dir(path)?;
+    let seq = TEMP_FILE_SEQ.fetch_add(1, Ordering::Relaxed);
+    let pid = std::process::id();
+    let file_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "tmp".to_string());
+    let temp_name = format!(".{file_name}.tmp.{pid}.{seq}");
+    let temp_path: PathBuf = match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join(temp_name),
+        _ => PathBuf::from(temp_name),
+    };
+
+    let result = (|| -> Result<()> {
+        let file = File::create(&temp_path)?;
+        let mut writer = BufWriter::with_capacity(IO_BUF_CAPACITY, file);
+        write_fn(&mut writer)?;
+        writer.flush()?;
+        drop(writer);
+        fs::rename(&temp_path, path)?;
+        Ok(())
+    })();
+
+    if result.is_err() {
+        let _ = fs::remove_file(&temp_path);
+    }
+    result
 }
 
 /// Validated metadata header for a uniform-dimension `.fvecs` file on disk.
@@ -266,38 +303,43 @@ fn write_vecs<T: Copy, F>(
 where
     F: Fn(T) -> [u8; 4],
 {
-    ensure_parent_dir(path)?;
-
-    let file = File::create(path)?;
-    let mut writer = BufWriter::with_capacity(IO_BUF_CAPACITY, file);
-
-    if matrix.rows() == 0 {
-        writer.flush()?;
-        return Ok(());
-    }
-
-    if matrix.cols() == 0 {
+    if matrix.rows() > 0 && matrix.cols() == 0 {
         return Err(VectorSearchError::InvalidArgument(format!(
             "Cannot write {ext_label} with 0 columns and non-zero rows"
         )));
     }
-    let width_i32 = i32::try_from(matrix.cols()).map_err(|_| {
-        VectorSearchError::InvalidArgument(format!(
-            "{width_label} {} exceeds i32::MAX for {ext_label} header",
-            matrix.cols()
-        ))
-    })?;
-    let header = width_i32.to_le_bytes();
+    let width_i32 = if matrix.rows() == 0 {
+        0
+    } else {
+        i32::try_from(matrix.cols()).map_err(|_| {
+            VectorSearchError::InvalidArgument(format!(
+                "{width_label} {} exceeds i32::MAX for {ext_label} header",
+                matrix.cols()
+            ))
+        })?
+    };
 
-    for row in matrix.iter_rows() {
-        writer.write_all(&header)?;
-        for &val in row {
-            writer.write_all(&encode(val))?;
+    write_file_atomic(path, |writer| {
+        if matrix.rows() == 0 {
+            return Ok(());
         }
-    }
+        let header = width_i32.to_le_bytes();
+        let row_bytes_len = 4_usize
+            .checked_add(matrix.cols().checked_mul(4).ok_or_else(|| {
+                VectorSearchError::InvalidArgument(format!("{width_label} byte size overflow"))
+            })?)
+            .ok_or_else(|| VectorSearchError::InvalidArgument("Row byte size overflow".into()))?;
+        let mut row_buf = vec![0_u8; row_bytes_len];
+        row_buf[..4].copy_from_slice(&header);
 
-    writer.flush()?;
-    Ok(())
+        for row in matrix.iter_rows() {
+            for (dst, &val) in row_buf[4..].as_chunks_mut::<4>().0.iter_mut().zip(row) {
+                *dst = encode(val);
+            }
+            writer.write_all(&row_buf)?;
+        }
+        Ok(())
+    })
 }
 
 /// Reads a standard Texmex `.fvecs` little-endian binary file into a `RowMatrix<f32>`.

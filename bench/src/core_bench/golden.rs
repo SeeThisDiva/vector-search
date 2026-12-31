@@ -10,7 +10,8 @@ use crate::hardware::{
     current_utc_rfc3339, detect_hardware, get_peak_rss_mb, peak_rss_measurement_method,
 };
 use crate::json_util::{
-    escape_json, extract_json_u64_field, extract_json_usize_field, parse_number_list,
+    escape_json, extract_json_array_slice, extract_json_u64_field, extract_json_usize_field,
+    parse_number_list, split_top_level_json_objects,
 };
 use vector_search::distance::Metric;
 use vector_search::error::{Result, VectorSearchError};
@@ -208,31 +209,27 @@ pub struct GoldenQueryResult {
 #[must_use]
 pub fn parse_golden_results(content: &str) -> Vec<GoldenQueryResult> {
     let mut results = Vec::new();
-    if let Some(res_idx) = content.find("\"results\":") {
-        let res_sub = &content[res_idx..];
-        for block in res_sub.split('{') {
-            if let Some(qid) = extract_json_usize_field(block, "query_id") {
-                let mut indices = Vec::new();
-                let mut distance_bits = Vec::new();
-                let mut distances = Vec::new();
+    let Some(arr_slice) = extract_json_array_slice(content, "results") else {
+        return results;
+    };
+    for block in split_top_level_json_objects(arr_slice) {
+        if let Some(qid) = extract_json_usize_field(block, "query_id") {
+            let indices = extract_json_array_slice(block, "indices")
+                .map(parse_number_list::<i32>)
+                .unwrap_or_default();
+            let distance_bits = extract_json_array_slice(block, "distance_bits")
+                .map(parse_number_list::<u32>)
+                .unwrap_or_default();
+            let distances = extract_json_array_slice(block, "distances")
+                .map(parse_number_list::<f32>)
+                .unwrap_or_default();
 
-                if let Some(p) = block.find("\"indices\":") {
-                    indices = parse_number_list::<i32>(&block[p..]);
-                }
-                if let Some(p) = block.find("\"distance_bits\":") {
-                    distance_bits = parse_number_list::<u32>(&block[p..]);
-                }
-                if let Some(p) = block.find("\"distances\":") {
-                    distances = parse_number_list::<f32>(&block[p..]);
-                }
-
-                results.push(GoldenQueryResult {
-                    query_id: qid,
-                    indices,
-                    distance_bits,
-                    distances,
-                });
-            }
+            results.push(GoldenQueryResult {
+                query_id: qid,
+                indices,
+                distance_bits,
+                distances,
+            });
         }
     }
     results
@@ -532,7 +529,7 @@ pub fn run_phase3_5_baseline_measurement(data_dir: &Path, output_dir: &Path) -> 
             last_index = Some(idx);
         }
 
-        let mut index = last_index.unwrap();
+        let index = last_index.unwrap();
         let mut sorted_times = build_times.clone();
         sorted_times.sort_by(f64::total_cmp);
         let median_build_time = sorted_times[1];

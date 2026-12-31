@@ -3,16 +3,17 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use vector_search::dataset::{
-    generate_synthetic_sift, load_custom_dataset_with_options, load_or_download_sift_with_options,
-    read_ivecs_max_rows, write_ivecs, DatasetSource, LoadedDataset,
-};
+use vector_search::dataset::{generate_synthetic_sift, read_ivecs_max_rows, write_ivecs};
 use vector_search::distance::Metric;
 use vector_search::error::{Result, VectorSearchError};
 use vector_search::exact_knn::ExactKnn;
 use vector_search::matrix::RowMatrix;
 use vector_search::recall::verify_self_recall;
 use vector_search_bench::cli_util::SiftPresetChoice;
+use vector_search_bench::dataset::{
+    load_custom_dataset_with_options, load_or_download_sift_with_options, DatasetSource,
+    LoadedDataset,
+};
 
 use super::cli::Phase7CliConfig;
 

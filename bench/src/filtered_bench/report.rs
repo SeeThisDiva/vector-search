@@ -6,12 +6,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::core_bench::{append_hardware_json, ReportProvenance};
+use crate::dataset::LoadedDataset;
 use crate::hardware::{current_utc_rfc3339, HardwareInfo};
 use crate::json_util::{
     escape_json, extract_json_array_slice, extract_json_bool_field, extract_json_f64_field,
     extract_json_string_field, extract_json_u64_field, opt_path_json, split_top_level_json_objects,
 };
-use vector_search::dataset::LoadedDataset;
 use vector_search::error::{Result, VectorSearchError};
 use vector_search::filter::DEFAULT_OPAQUE_EVAL_LIMIT;
 use vector_search::hnsw::HnswConfig;

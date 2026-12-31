@@ -2,10 +2,10 @@
 
 use std::path::PathBuf;
 
-use vector_search::dataset::DatasetSource;
 use vector_search::hnsw::HnswConfig;
 use vector_search::recall::{median_min_max, RepeatedSweepSummary};
 use vector_search_bench::core_bench::ReportProvenance;
+use vector_search_bench::dataset::DatasetSource;
 use vector_search_bench::hardware::HardwareInfo;
 use vector_search_bench::json_util::{
     escape_json, opt_f64_json_prec, opt_path_json, push_f64_array_prec,

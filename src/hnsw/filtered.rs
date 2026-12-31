@@ -1,6 +1,6 @@
 //! Filtered Approximate Nearest Neighbor Search strategies over [`HnswIndex`].
 //!
-//! Implements Strategies 1–3 (Milestone M3):
+//! Implements three filtered search strategies:
 //! - Strategy 1: Post-filter over-fetch with iterative widening ([`FilterStrategy::PostFilterOverfetch`])
 //! - Strategy 2: In-traversal predicate filtering with bridge routing and hop budget ([`FilterStrategy::InTraversal`])
 //! - Strategy 3: Pre-filter bitset brute-force scan ([`FilterStrategy::PreFilterBruteForce`])
@@ -48,9 +48,10 @@ impl FilteredSearchScratch {
     /// Buffers are pre-sized so inner loops do not grow scratch allocations during queries.
     #[must_use]
     pub fn new(num_nodes: usize, max_ef: usize, overfetch_cap: usize) -> Self {
+        let frontier_cap = max_ef.saturating_add(64).min(num_nodes.max(1));
         Self {
             tracker: VisitedTracker::new(num_nodes),
-            frontier: BinaryHeap::with_capacity(num_nodes),
+            frontier: BinaryHeap::with_capacity(frontier_cap),
             matched_results: BinaryHeap::with_capacity(max_ef + 1),
             raw_candidates: Vec::with_capacity(overfetch_cap.max(max_ef + 1)),
             overfetch_buffer: Vec::with_capacity(overfetch_cap),
@@ -131,7 +132,7 @@ fn record_layer0_match_counter(counters: &mut Option<&mut FilteredSearchCounters
 
 impl<'a> HnswIndex<'a> {
     // =========================================================================
-    // Milestone M3 Task T3.4: Filtered Search (Strategy 1 Post-Filter Over-Fetch)
+    // Strategy 1: Post-Filter Over-Fetch
     // =========================================================================
 
     /// Executes Strategy 1 post-filter approximate nearest neighbor search with iterative widening over-fetch.
@@ -151,7 +152,7 @@ impl<'a> HnswIndex<'a> {
         predicate: &P,
         params: &FilteredSearchParams,
     ) -> Result<FilteredSearchOutput> {
-        let mut tracker = VisitedTracker::new(self.node_meta.len());
+        let mut tracker = VisitedTracker::new(self.num_vectors());
         self.search_knn_filtered_post_with_tracker(query, k, predicate, params, &mut tracker)
     }
 
@@ -214,7 +215,7 @@ impl<'a> HnswIndex<'a> {
     ) -> Result<FilteredSearchOutput> {
         self.validate_query_slice(query, query.len(), k)?;
 
-        if self.node_meta.is_empty() || self.enter_point.is_none() {
+        if self.num_vectors() == 0 || self.entry_point().is_none() {
             return Ok(FilteredSearchOutput {
                 results: Vec::new(),
                 flags: FilteredSearchFlags::default(),
@@ -232,7 +233,7 @@ impl<'a> HnswIndex<'a> {
             });
         }
 
-        let total = self.node_meta.len();
+        let total = self.num_vectors();
         let k_max = params.overfetch_cap.min(total);
         if k_max == 0 {
             if params.allow_bruteforce_fallback && is_bitset {
@@ -278,6 +279,11 @@ impl<'a> HnswIndex<'a> {
 
         // Determine over-fetch factor gamma
         let gamma = if let Some(user_factor) = params.overfetch_factor {
+            if !user_factor.is_finite() || user_factor <= 0.0 {
+                return Err(VectorSearchError::InvalidArgument(format!(
+                    "overfetch_factor must be finite and > 0.0, got {user_factor}"
+                )));
+            }
             user_factor
         } else if sigma <= 0.0 {
             1.0
@@ -348,11 +354,8 @@ impl<'a> HnswIndex<'a> {
                 let used_scratch_heaps = if let Some((frontier, matched_res, raw_cands)) =
                     heap_bufs.as_mut()
                 {
-                    if frontier.capacity() >= total
-                        && matched_res.capacity() > current_ef
-                        && raw_cands.capacity() >= current_ef
-                    {
-                        let ep = self.enter_point.expect("enter_point checked non-empty");
+                    if matched_res.capacity() > current_ef && raw_cands.capacity() >= current_ef {
+                        let ep = self.entry_point().expect("enter_point checked non-empty");
                         let pred_bitset = predicate.bitset();
                         let curr_ep = self.search_top_layers_greedy::<COLLECT_COUNTERS>(
                             query,
@@ -471,7 +474,7 @@ impl<'a> HnswIndex<'a> {
         strategy: FilterStrategy,
         params: &FilteredSearchParams,
     ) -> Result<FilteredSearchOutput> {
-        let mut tracker = VisitedTracker::new(self.node_meta.len());
+        let mut tracker = VisitedTracker::new(self.num_vectors());
         self.search_knn_filtered_with_tracker(query, k, predicate, strategy, params, &mut tracker)
     }
 
@@ -600,7 +603,7 @@ impl<'a> HnswIndex<'a> {
     }
 
     // =========================================================================
-    // Milestone M3 Task T3.5: Filtered Search (Strategy 2 In-Traversal Filtering)
+    // Strategy 2: In-Traversal Filtering
     // =========================================================================
 
     /// Internal Layer 0 traversal with bridge nodes and hop budget (Algorithm 3).
@@ -619,7 +622,7 @@ impl<'a> HnswIndex<'a> {
         w_match: &mut BinaryHeap<Candidate>,
         mut counters: Option<&mut FilteredSearchCounters>,
     ) -> (bool, bool) {
-        tracker.prepare(self.node_meta.len());
+        tracker.prepare(self.num_vectors());
         tracker.mark_visited(curr_ep);
 
         let d_ep = self.compute_distance(query, curr_ep);
@@ -756,7 +759,7 @@ impl<'a> HnswIndex<'a> {
         predicate: &P,
         params: &FilteredSearchParams,
     ) -> Result<FilteredSearchOutput> {
-        let mut tracker = VisitedTracker::new(self.node_meta.len());
+        let mut tracker = VisitedTracker::new(self.num_vectors());
         self.search_knn_filtered_traversal_with_tracker(query, k, predicate, params, &mut tracker)
     }
 
@@ -818,21 +821,20 @@ impl<'a> HnswIndex<'a> {
     ) -> Result<FilteredSearchOutput> {
         self.validate_query_slice(query, query.len(), k)?;
 
-        if self.node_meta.is_empty() || self.enter_point.is_none() {
+        if self.num_vectors() == 0 || self.entry_point().is_none() {
             return Ok(FilteredSearchOutput {
                 results: Vec::new(),
                 flags: FilteredSearchFlags::default(),
             });
         }
 
-        let effective_ef = params.ef_search.max(k).min(self.node_meta.len());
+        let effective_ef = params.ef_search.max(k).min(self.num_vectors());
         let h_max = params
             .max_bridge_hops
             .unwrap_or_else(|| effective_ef.saturating_mul(3));
 
-        if let Some((frontier, matched_results, raw_candidates)) = scratch_bufs.as_ref() {
-            if frontier.capacity() < self.node_meta.len()
-                || matched_results.capacity() <= effective_ef
+        if let Some((_frontier, matched_results, raw_candidates)) = scratch_bufs.as_ref() {
+            if matched_results.capacity() <= effective_ef
                 || raw_candidates.capacity() < effective_ef
             {
                 return Err(VectorSearchError::InvalidArgument(
@@ -842,7 +844,7 @@ impl<'a> HnswIndex<'a> {
             }
         }
 
-        let cap = effective_ef.saturating_add(self.config.effective_m_max0());
+        let cap = effective_ef.saturating_add(self.config().effective_m_max0());
         let mut local_c = BinaryHeap::<Reverse<Candidate>>::new();
         let mut local_w = BinaryHeap::<Candidate>::new();
         let mut local_raw = Vec::<Candidate>::new();
@@ -858,7 +860,7 @@ impl<'a> HnswIndex<'a> {
             }
         };
 
-        let ep = self.enter_point.expect("enter_point checked non-empty");
+        let ep = self.entry_point().expect("enter_point checked non-empty");
         let pred_bitset = predicate.bitset();
 
         // Phase 1: Top-down greedy zoom-in (ef = 1) down to layer 1 (unfiltered)
@@ -953,7 +955,7 @@ impl<'a> HnswIndex<'a> {
     }
 
     // =========================================================================
-    // Milestone M3 Task T3.6: Filtered Search (Strategy 3 Pre-Filter Brute-Force Scan)
+    // Strategy 3: Pre-Filter Brute-Force Scan
     // =========================================================================
 
     /// Single-query execution for Strategy 3: Pre-filter brute-force flat scan (Algorithm 4).
@@ -969,7 +971,7 @@ impl<'a> HnswIndex<'a> {
         predicate: &P,
         params: &FilteredSearchParams,
     ) -> Result<FilteredSearchOutput> {
-        let mut tracker = VisitedTracker::new(self.node_meta.len());
+        let mut tracker = VisitedTracker::new(self.num_vectors());
         self.search_knn_filtered_pre_with_tracker(query, k, predicate, params, &mut tracker)
     }
 
@@ -1028,7 +1030,7 @@ impl<'a> HnswIndex<'a> {
             )
         })?;
 
-        if self.node_meta.is_empty() || self.matrix.rows() == 0 {
+        if self.num_vectors() == 0 || self.matrix.rows() == 0 {
             return Ok(FilteredSearchOutput {
                 results: Vec::new(),
                 flags: FilteredSearchFlags::default(),
@@ -1044,7 +1046,7 @@ impl<'a> HnswIndex<'a> {
             }
         }
 
-        let num_base = self.matrix.rows().min(self.node_meta.len());
+        let num_base = self.matrix.rows().min(self.num_vectors());
         let results = if let Some((matched_results, raw_candidates)) = scratch_bufs {
             matched_results.clear();
             self.fill_pre_filter_heap_inner::<COLLECT_COUNTERS>(
@@ -1154,7 +1156,7 @@ impl<'a> HnswIndex<'a> {
     where
         F: FnMut(&[f32], &mut VisitedTracker) -> Result<FilteredSearchOutput>,
     {
-        let mut tracker = VisitedTracker::new(self.node_meta.len());
+        let mut tracker = VisitedTracker::new(self.num_vectors());
         let mut outputs = Vec::with_capacity(queries.rows());
         for q_row in queries.iter_rows() {
             outputs.push(per_query(q_row, &mut tracker)?);
@@ -1189,7 +1191,7 @@ impl<'a> HnswIndex<'a> {
             }
         }
 
-        if self.node_meta.is_empty() || self.enter_point.is_none() || self.matrix.rows() == 0 {
+        if self.num_vectors() == 0 || self.entry_point().is_none() || self.matrix.rows() == 0 {
             return Ok(vec![
                 FilteredSearchOutput {
                     results: Vec::new(),
@@ -1222,7 +1224,7 @@ impl<'a> HnswIndex<'a> {
                 q_offset += take_q;
 
                 s.spawn(move || {
-                    let mut tracker = VisitedTracker::new(self.node_meta.len());
+                    let mut tracker = VisitedTracker::new(self.num_vectors());
                     for (local_i, out_slot) in out_slice.iter_mut().enumerate() {
                         let q_row = queries.row(start_q + local_i);
                         let res = per_query(q_row, &mut tracker).expect("query valid");

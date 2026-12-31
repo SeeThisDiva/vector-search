@@ -179,7 +179,7 @@ fn regress_hnsw01_underfilled_batch_rows_padded_consistently() {
         seed: 42,
         ..Default::default()
     };
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, cfg).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, cfg).unwrap();
     let queries = RowMatrix::new(3, dim, vec![1.0_f32; 3 * dim]).unwrap();
 
     let k = 50;
@@ -270,7 +270,7 @@ fn regress_hnsw04_filt02_huge_ef_search_does_not_overflow_capacity() {
         vec![3.0, 0.0],
     ])
     .unwrap();
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, HnswConfig::new(2, 4)).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, HnswConfig::new(2, 4)).unwrap();
 
     let hits = index.search_knn(&[0.0, 0.0], 2, usize::MAX - 100).unwrap();
     assert_eq!(hits.len(), 2);

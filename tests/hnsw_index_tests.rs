@@ -67,7 +67,7 @@ fn test_tier1_layer_distribution_statistics() {
 fn test_tier1_single_vector_insert_and_search() {
     let base = RowMatrix::from_rows(&[vec![1.0_f32, 2.0, 3.0, 4.0]]).unwrap();
     let config = HnswConfig::default();
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
 
     assert_eq!(index.num_vectors(), 1);
     assert_eq!(index.entry_point(), Some(0));
@@ -121,7 +121,7 @@ fn test_tier1_greedy_routing_vs_beam_search() {
         ef_construction: 100,
         ..Default::default()
     };
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
 
     let mut beam_improvements = 0;
     for q in queries.iter_rows() {
@@ -160,7 +160,7 @@ fn test_tier1_deterministic_canonical_tie_breaking() {
     .unwrap();
 
     let config = HnswConfig::default();
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
     let res = index.search_knn(&[0.0, 0.0], 4, 10).unwrap();
 
     assert_eq!(res.len(), 4);
@@ -181,7 +181,7 @@ fn test_tier1_deterministic_canonical_tie_breaking() {
 fn test_tier2_empty_index_query() {
     let empty_base = RowMatrix::<f32>::empty();
     let config = HnswConfig::default();
-    let mut index = HnswIndex::new(&empty_base, Metric::L2Squared, config);
+    let index = HnswIndex::new(&empty_base, Metric::L2Squared, config);
 
     assert_eq!(index.num_vectors(), 0);
     assert_eq!(index.max_layer(), 0);
@@ -203,7 +203,7 @@ fn test_tier2_k_greater_than_n() {
     .unwrap();
 
     let config = HnswConfig::default();
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
     let res = index.search_knn(&[0.0, 0.0], 20, 20).unwrap();
 
     assert_eq!(res.len(), 5);
@@ -218,7 +218,7 @@ fn test_tier2_k_greater_than_n() {
 fn test_tier2_ef_search_less_than_k() {
     let (base, _) = generate_synthetic_sift(30, 5, 8, 2, 77).unwrap();
     let config = HnswConfig::default();
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
 
     // k=15 but ef_search=3 -> clamped to ef=15
     let res = index.search_knn(&[0.0_f32; 8], 15, 3).unwrap();
@@ -234,7 +234,7 @@ fn test_tier2_ef_search_less_than_k() {
 fn test_tier2_single_vector_boundaries() {
     let base = RowMatrix::from_rows(&[vec![1.0_f32, 2.0, 3.0, 4.0]]).unwrap();
     let config = HnswConfig::default();
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
 
     // k=0 rejects
     assert!(matches!(
@@ -274,7 +274,7 @@ fn test_tier2_duplicate_vectors_zero_distance() {
     .unwrap();
 
     let config = HnswConfig::default();
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
     let res = index.search_knn(&[3.0, -1.0, 4.0], 5, 10).unwrap();
 
     assert_eq!(res.len(), 5);
@@ -289,7 +289,7 @@ fn test_tier2_extreme_dimensions() {
     // 1D metric space
     let base1d =
         RowMatrix::from_rows(&(0..50).map(|i| vec![i as f32 * 2.0]).collect::<Vec<_>>()).unwrap();
-    let mut idx1d = HnswIndex::build(&base1d, Metric::L2Squared, HnswConfig::default()).unwrap();
+    let idx1d = HnswIndex::build(&base1d, Metric::L2Squared, HnswConfig::default()).unwrap();
     let res1d = idx1d.search_knn(&[25.0], 2, 20).unwrap();
     assert_eq!(res1d.len(), 2);
     // Closest are 24.0 (ID 12) and 26.0 (ID 13)
@@ -298,7 +298,7 @@ fn test_tier2_extreme_dimensions() {
 
     // 1024-D high-dimensional space
     let (base_hd, queries_hd) = generate_synthetic_sift(20, 2, 1024, 2, 888).unwrap();
-    let mut idx_hd = HnswIndex::build(&base_hd, Metric::L2Squared, HnswConfig::default()).unwrap();
+    let idx_hd = HnswIndex::build(&base_hd, Metric::L2Squared, HnswConfig::default()).unwrap();
     let res_hd = idx_hd.search_knn(queries_hd.row(0), 5, 20).unwrap();
     assert_eq!(res_hd.len(), 5);
 }
@@ -314,7 +314,7 @@ fn test_tier2_extreme_m_values() {
             ef_construction: 100,
             ..Default::default()
         };
-        let mut index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
+        let index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
         let res = index.search_knn(queries.row(0), 5, 20).unwrap();
         assert_eq!(res.len(), 5);
 
@@ -533,7 +533,7 @@ fn test_tier4_synthetic_clusters_recall_scaling() {
         ef_construction: 100,
         ..Default::default()
     };
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
 
     let ef_ladder = [10_usize, 20, 50, 100, 200];
     let mut recalls = Vec::new();
@@ -589,7 +589,7 @@ fn test_tier4_siftsmall_10k_parity_and_recall() {
         ef_construction: 100,
         ..Default::default()
     };
-    let mut index = HnswIndex::build(&loaded.base, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&loaded.base, Metric::L2Squared, config).unwrap();
 
     let ef_ladder = [10_usize, 50, 100, 200];
     let thresholds = [0.80_f64, 0.92, 0.96, 0.98];
@@ -627,8 +627,8 @@ fn test_tier4_bit_exact_reproducibility() {
         ..Default::default()
     };
 
-    let mut index1 = HnswIndex::build(&base, Metric::L2Squared, config.clone()).unwrap();
-    let mut index2 = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
+    let index1 = HnswIndex::build(&base, Metric::L2Squared, config.clone()).unwrap();
+    let index2 = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
 
     for q in queries.iter_rows() {
         let res1 = index1.search_knn(q, 10, 50).unwrap();
@@ -664,7 +664,7 @@ fn test_tier4_hnsw_query_latency_speedup() {
         ef_construction: 100,
         ..Default::default()
     };
-    let mut index = HnswIndex::build(&loaded.base, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&loaded.base, Metric::L2Squared, config).unwrap();
 
     let t_hnsw_start = std::time::Instant::now();
     for q in loaded.query.iter_rows() {
@@ -688,7 +688,7 @@ fn test_batch_parallel_parity() {
         ef_construction: 100,
         ..Default::default()
     };
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
 
     let seq_res = index.search_batch(&queries, 10, 50).unwrap();
     let par_res = index.search_batch_parallel(&queries, 10, 50, 4).unwrap();
@@ -701,5 +701,43 @@ fn test_batch_parallel_parity() {
         .zip(par_res.distances.as_slice().iter())
     {
         assert_eq!(d_seq.to_bits(), d_par.to_bits());
+    }
+}
+
+#[test]
+fn test_hnsw_graph_snapshot_roundtrip() {
+    let (base, queries) = generate_synthetic_sift(200, 15, 16, 4, 314).unwrap();
+    let config = HnswConfig {
+        m: 12,
+        ef_construction: 64,
+        seed: 42,
+        ..Default::default()
+    };
+    let index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
+    let expected_fp = index.graph_fingerprint();
+    let expected_res = index.search_batch(&queries, 10, 48).unwrap();
+
+    let tmp = common::TempTestDir::new("hnsw_graph_snapshot");
+    let snap_path = tmp.path().join("graph.bin");
+    index.write_graph_snapshot(&snap_path).unwrap();
+
+    let loaded = HnswIndex::read_graph_snapshot(&snap_path, &base).unwrap();
+    assert_eq!(loaded.graph_fingerprint(), expected_fp);
+    assert_eq!(loaded.num_vectors(), index.num_vectors());
+    assert_eq!(loaded.max_layer(), index.max_layer());
+    assert_eq!(loaded.entry_point(), index.entry_point());
+
+    let loaded_res = loaded.search_batch(&queries, 10, 48).unwrap();
+    assert_eq!(
+        loaded_res.indices.as_slice(),
+        expected_res.indices.as_slice()
+    );
+    for (&d1, &d2) in expected_res
+        .distances
+        .as_slice()
+        .iter()
+        .zip(loaded_res.distances.as_slice().iter())
+    {
+        assert_eq!(d1.to_bits(), d2.to_bits());
     }
 }

@@ -6,6 +6,7 @@ resolver = "2"
 name = "vector-search"
 version = "0.1.0"
 edition = "2021"
+authors = ["SeeThisDiva <221849843+SeeThisDiva@users.noreply.github.com>"]
 description = "Safe, dependency-free in-memory HNSW vector search index in pure Rust (exact KNN, metadata filtering, SQ8 and product quantization)"
 license = "MIT"
 rust-version = "1.88"
@@ -23,10 +24,10 @@ default = []
 instrument = []
 
 [profile.dev]
-debug = false
+debug = "line-tables-only"
 
 [profile.test]
-debug = false
+debug = "line-tables-only"
 
 [profile.release]
 opt-level = 3

@@ -479,7 +479,7 @@ fn test_strategy3_sift10k_exact_parity_all_4_tiers() {
 #[test]
 fn test_strategy3_class_preserving_unfiltered_and_fingerprint() {
     let matrix = make_synthetic_2d_matrix(100);
-    let mut index = make_synthetic_2d_index(&matrix);
+    let index = make_synthetic_2d_index(&matrix);
     let fp = index.graph_fingerprint();
     assert_ne!(fp, 0, "Graph fingerprint must be non-zero");
 

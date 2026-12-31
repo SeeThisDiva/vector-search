@@ -694,7 +694,7 @@ fn phase6_pq_zero_allocation_query_hot_path() {
     let cap_rerank = scratch.rerank_candidates.capacity();
     let cap_qstate = scratch.query_state.capacity();
 
-    assert!(cap_frontier >= base.rows());
+    assert!(cap_frontier >= max_ef);
     assert!(cap_results > max_ef);
     assert!(cap_raw > max_ef);
     assert!(cap_rerank > max_ef);

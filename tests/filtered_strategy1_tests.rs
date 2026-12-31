@@ -228,7 +228,7 @@ fn test_strategy1_zero_matches_sets_cap_reached() {
 #[test]
 fn test_strategy1_unfiltered_search_and_fingerprint_bit_identical() {
     let matrix = make_synthetic_2d_matrix(100);
-    let mut index = make_synthetic_2d_index(&matrix);
+    let index = make_synthetic_2d_index(&matrix);
     let query = [15.0_f32, 8.0_f32];
     let k = 10;
     let ef_search = 60;

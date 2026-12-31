@@ -9,20 +9,19 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
-use crate::distance::Metric;
+use crate::distance::{format_metric_output_distance, Metric};
 use crate::error::{Result, VectorSearchError};
 use crate::hnsw::{HnswConfig, HnswIndex};
 use crate::matrix::RowMatrix;
 
 use super::graph::{
-    CompactHnswGraph, Neighbor, QuantizedBuildMode, QuantizedBuildTimings, QuantizedDistanceSource,
-    QuantizedMemoryProfile, QuantizedSearchScratch, QuantizedStorageMode, TimedQuantizedSearch,
+    CompactHnswGraph, QuantizedBuildMode, QuantizedBuildTimings, QuantizedDistanceSource,
+    QuantizedMemoryProfile, QuantizedSearchScratch, QuantizedStorageMode,
 };
 use super::{
-    format_metric_output_distance, impl_quantized_index_common, inspect_streaming_fvecs,
-    metric_from_u8, metric_to_u8, read_f32_vec, read_index_snapshot, read_magic, read_u8,
-    read_usize_u64, stream_fvecs_bounded, validate_base_matrix, write_f32_slice,
-    write_index_snapshot, write_u64, write_u8,
+    inspect_streaming_fvecs, metric_from_u8, metric_to_u8, read_f32_vec, read_magic, read_u8,
+    read_usize_u64, stream_fvecs_bounded, validate_base_matrix, write_f32_slice, write_u64,
+    write_u8, QuantizedHnswIndex, QuantizedSnapshotCodec,
 };
 
 const SQ8_VECTORS_MAGIC: &[u8; 8] = b"SQ8VEC01";
@@ -1117,17 +1116,22 @@ impl QuantizedDistanceSource for Sq8Vectors {
     }
 }
 
+impl QuantizedSnapshotCodec for Sq8Vectors {
+    const SNAPSHOT_MAGIC: &'static [u8; 8] = SQ8_SNAPSHOT_MAGIC;
+    const INDEX_LABEL: &'static str = "HnswSq8Index";
+
+    fn write_vectors_to<W: Write>(&self, writer: &mut W) -> Result<()> {
+        self.write_to(writer)
+    }
+
+    fn read_vectors_from<R: Read>(reader: &mut R) -> Result<Self> {
+        Self::read_from(reader)
+    }
+}
+
 /// Lifetime-free SQ8 HNSW index separating memory-first (`QuantizedOnly`) from optional
 /// exact top-`R` reranking (`WithExactRerank`).
-#[derive(Debug, Clone)]
-pub struct HnswSq8Index {
-    graph: CompactHnswGraph,
-    vectors: Sq8Vectors,
-    raw_base: Option<Arc<RowMatrix<f32>>>,
-    build_mode: QuantizedBuildMode,
-    storage_mode: QuantizedStorageMode,
-    build_timings: QuantizedBuildTimings,
-}
+pub type HnswSq8Index = QuantizedHnswIndex<Sq8Vectors>;
 
 impl HnswSq8Index {
     /// Builds an SQ8 HNSW index using the default [`Sq8KernelKind::QueryShifted`] kernel.
@@ -1168,8 +1172,7 @@ impl HnswSq8Index {
             QuantizedBuildMode::Float32GraphThenQuantize => {
                 let t_graph = Instant::now();
                 let f32_index = HnswIndex::build(base, metric, config)?;
-                let graph = CompactHnswGraph::from_hnsw_index(&f32_index);
-                drop(f32_index);
+                let graph = f32_index.into_graph();
                 let graph_s = t_graph.elapsed().as_secs_f64();
 
                 let (vectors, cal_s, enc_s) =
@@ -1191,19 +1194,19 @@ impl HnswSq8Index {
             QuantizedStorageMode::WithExactRerank => Some(Arc::new(base.clone())),
         };
 
-        Ok(Self {
+        Ok(Self::from_parts(
             graph,
             vectors,
             raw_base,
             build_mode,
             storage_mode,
-            build_timings: QuantizedBuildTimings {
+            QuantizedBuildTimings {
                 calibration_or_train_s: cal_s,
                 encode_s: enc_s,
                 graph_build_s: graph_s,
                 total_s: total_start.elapsed().as_secs_f64(),
             },
-        })
+        ))
     }
 
     /// Builds an SQ8 HNSW index sharing an already-allocated `Arc<RowMatrix<f32>>` without
@@ -1267,51 +1270,19 @@ impl HnswSq8Index {
         let graph = CompactHnswGraph::build_with_source(&vectors, config)?;
         let graph_s = t_graph.elapsed().as_secs_f64();
 
-        Ok(Self {
+        Ok(Self::from_parts(
             graph,
             vectors,
-            raw_base: None,
-            build_mode: QuantizedBuildMode::QuantizedDirect,
-            storage_mode: QuantizedStorageMode::QuantizedOnly,
-            build_timings: QuantizedBuildTimings {
+            None,
+            QuantizedBuildMode::QuantizedDirect,
+            QuantizedStorageMode::QuantizedOnly,
+            QuantizedBuildTimings {
                 calibration_or_train_s: cal_s,
                 encode_s: enc_s,
                 graph_build_s: graph_s,
                 total_s: total_start.elapsed().as_secs_f64(),
             },
-        })
-    }
-
-    impl_quantized_index_common!(HnswSq8Index, Sq8Vectors, Sq8QueryState);
-
-    /// Writes a deterministic quantized-only snapshot to a binary stream.
-    pub fn write_to<W: Write>(&self, writer: &mut W) -> Result<()> {
-        write_index_snapshot(
-            writer,
-            SQ8_SNAPSHOT_MAGIC,
-            self.build_mode,
-            self.build_timings,
-            &self.graph,
-            |w| self.vectors.write_to(w),
-        )
-    }
-
-    /// Reads and validates a quantized-only snapshot from a binary stream.
-    pub fn read_from<R: Read>(reader: &mut R) -> Result<Self> {
-        let (graph, vectors, build_mode, build_timings) = read_index_snapshot(
-            reader,
-            SQ8_SNAPSHOT_MAGIC,
-            "HnswSq8Index",
-            Sq8Vectors::read_from,
-        )?;
-        Ok(Self {
-            graph,
-            vectors,
-            raw_base: None,
-            build_mode,
-            storage_mode: QuantizedStorageMode::QuantizedOnly,
-            build_timings,
-        })
+        ))
     }
 
     /// Phase-level build timings recorded during construction.

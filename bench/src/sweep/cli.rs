@@ -6,8 +6,8 @@ use std::path::PathBuf;
 
 use crate::cli_util::{next_str, parse_next, parse_positive_csv_usizes};
 use crate::core_bench::{Phase1DatasetMode, ReportProvenance};
+use crate::dataset::{DatasetSource, SiftPreset};
 use crate::hardware::HardwareInfo;
-use vector_search::dataset::{DatasetSource, SiftPreset};
 use vector_search::distance::Metric;
 use vector_search::error::{Result, VectorSearchError};
 

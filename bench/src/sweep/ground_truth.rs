@@ -5,7 +5,8 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use vector_search::dataset::{read_ivecs, write_ivecs, DatasetSource, LoadedDataset};
+use crate::dataset::{DatasetSource, LoadedDataset};
+use vector_search::dataset::{read_ivecs, write_ivecs};
 use vector_search::distance::Metric;
 use vector_search::error::{Result, VectorSearchError};
 use vector_search::exact_knn::ExactKnn;

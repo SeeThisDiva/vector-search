@@ -3,9 +3,9 @@
 mod common;
 
 use common::TempTestDir;
-use vector_search::dataset::load_custom_dataset;
 use vector_search::distance::Metric;
 use vector_search_bench::core_bench::{run_phase1_benchmark, Phase1Config, Phase1DatasetMode};
+use vector_search_bench::dataset::load_custom_dataset;
 use vector_search_bench::hardware::detect_hardware;
 
 #[test]

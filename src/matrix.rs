@@ -140,7 +140,13 @@ impl<T> RowMatrix<T> {
 
     /// Iterator over contiguous row slices.
     pub fn iter_rows(&self) -> impl Iterator<Item = &[T]> {
-        (0..self.rows).map(move |r| self.row(r))
+        if self.cols == 0 {
+            RowIter::Empty {
+                remaining: self.rows,
+            }
+        } else {
+            RowIter::Chunks(self.data.chunks_exact(self.cols))
+        }
     }
 
     /// Heap payload memory footprint in bytes (`data.len() * size_of::<T>()`).
@@ -156,6 +162,69 @@ impl<T> RowMatrix<T> {
     pub fn memory_mb(&self) -> f64 {
         self.memory_bytes() as f64 / (1024.0 * 1024.0)
     }
+}
+
+enum RowIter<'a, T> {
+    Empty { remaining: usize },
+    Chunks(std::slice::ChunksExact<'a, T>),
+}
+
+impl<'a, T> Iterator for RowIter<'a, T> {
+    type Item = &'a [T];
+
+    #[inline]
+    fn next(&mut self) -> Option<Self::Item> {
+        match self {
+            Self::Empty { remaining } => {
+                if *remaining == 0 {
+                    None
+                } else {
+                    *remaining -= 1;
+                    Some(&[])
+                }
+            }
+            Self::Chunks(iter) => iter.next(),
+        }
+    }
+
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        match self {
+            Self::Empty { remaining } => (*remaining, Some(*remaining)),
+            Self::Chunks(iter) => iter.size_hint(),
+        }
+    }
+}
+
+impl<T> ExactSizeIterator for RowIter<'_, T> {}
+
+/// Validates that an `f32` base matrix is non-empty, fits within `max_rows` (e.g., `i32::MAX`
+/// or `u32::MAX`), and contains only finite floating-point values.
+pub(crate) fn validate_f32_base_matrix(
+    base: &RowMatrix<f32>,
+    max_rows: usize,
+    max_rows_label: &str,
+) -> Result<(usize, usize)> {
+    let rows = base.rows();
+    let cols = base.cols();
+    if rows == 0 || cols == 0 {
+        return Err(VectorSearchError::InvalidArgument(
+            "base_vectors cannot be empty (rows and cols must be > 0)".to_string(),
+        ));
+    }
+    if rows > max_rows {
+        return Err(VectorSearchError::InvalidArgument(format!(
+            "base_vectors row count {rows} exceeds {max_rows_label}"
+        )));
+    }
+    if let Some(pos) = base.as_slice().iter().position(|v| !v.is_finite()) {
+        let row = pos / cols;
+        let col = pos % cols;
+        return Err(VectorSearchError::InvalidArgument(format!(
+            "base_vectors contains non-finite value (NaN/Inf) at ({row}, {col})"
+        )));
+    }
+    Ok((rows, cols))
 }
 
 impl<T: Clone> RowMatrix<T> {

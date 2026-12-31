@@ -8,12 +8,14 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use crate::core_bench::compute_query_results_hash;
+use crate::dataset::{
+    load_or_download_sift_with_options, DatasetSource, LoadedDataset, SiftPreset,
+};
 use crate::hardware::current_utc_rfc3339;
 use crate::json_util::{escape_json, extract_json_string_field, extract_json_u64_field};
 use vector_search::dataset::{
-    generate_mode_a_bitset, generate_mode_b_bitset_detailed, generate_synthetic_sift,
-    load_or_download_sift_with_options, read_bitset, read_fvecs, read_ivecs, write_bitset,
-    write_fvecs, write_ivecs, DatasetSource, LoadedDataset, SiftPreset,
+    generate_mode_a_bitset, generate_mode_b_bitset_detailed, generate_synthetic_sift, read_bitset,
+    read_fvecs, read_ivecs, write_bitset, write_fvecs, write_ivecs,
 };
 use vector_search::distance::Metric;
 use vector_search::error::{Result, VectorSearchError};

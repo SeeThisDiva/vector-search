@@ -3,16 +3,20 @@
 #![allow(dead_code)]
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use vector_search::dataset::{load_or_download_sift, DatasetSource, LoadedDataset, SiftPreset};
+use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use vector_search::distance::Metric;
 use vector_search::hnsw::{HnswConfig, HnswIndex};
 use vector_search::matrix::RowMatrix;
 use vector_search::rng::DeterministicRng;
+use vector_search_bench::dataset::{
+    load_or_download_sift, DatasetSource, LoadedDataset, SiftPreset,
+};
 
 /// Returns the workspace repository root directory.
 pub fn repo_root() -> &'static Path {
@@ -170,197 +174,81 @@ impl JsonValue {
     }
 }
 
-struct JsonParser<'a> {
-    bytes: &'a [u8],
-    pos: usize,
-}
+struct StrictJson(JsonValue);
 
-impl<'a> JsonParser<'a> {
-    fn parse(input: &'a str) -> JsonValue {
-        let mut p = Self {
-            bytes: input.as_bytes(),
-            pos: 0,
-        };
-        let val = p.parse_value();
-        p.skip_ws();
-        assert_eq!(
-            p.pos,
-            p.bytes.len(),
-            "Trailing characters in JSON at byte {}",
-            p.pos
-        );
-        val
-    }
+impl<'de> Deserialize<'de> for StrictJson {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct StrictJsonVisitor;
 
-    fn skip_ws(&mut self) {
-        while self.pos < self.bytes.len() && self.bytes[self.pos].is_ascii_whitespace() {
-            self.pos += 1;
-        }
-    }
+        impl<'de> Visitor<'de> for StrictJsonVisitor {
+            type Value = JsonValue;
 
-    fn peek(&self) -> u8 {
-        assert!(self.pos < self.bytes.len(), "Unexpected EOF in JSON");
-        self.bytes[self.pos]
-    }
-
-    fn expect_bytes(&mut self, expected: &[u8]) {
-        assert!(
-            self.pos + expected.len() <= self.bytes.len()
-                && &self.bytes[self.pos..self.pos + expected.len()] == expected,
-            "Expected {:?} at pos {}",
-            String::from_utf8_lossy(expected),
-            self.pos
-        );
-        self.pos += expected.len();
-    }
-
-    fn parse_value(&mut self) -> JsonValue {
-        self.skip_ws();
-        match self.peek() {
-            b'{' => self.parse_object(),
-            b'[' => self.parse_array(),
-            b'"' => JsonValue::Str(self.parse_string()),
-            b't' => {
-                self.expect_bytes(b"true");
-                JsonValue::Bool(true)
+            fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str("any valid JSON value without duplicate object keys")
             }
-            b'f' => {
-                self.expect_bytes(b"false");
-                JsonValue::Bool(false)
-            }
-            b'n' => {
-                self.expect_bytes(b"null");
-                JsonValue::Null
-            }
-            b'-' | b'0'..=b'9' => self.parse_number(),
-            other => panic!("Unexpected byte {} at pos {}", other as char, self.pos),
-        }
-    }
 
-    fn parse_object(&mut self) -> JsonValue {
-        self.expect_bytes(b"{");
-        self.skip_ws();
-        let mut map = BTreeMap::new();
-        if self.peek() == b'}' {
-            self.pos += 1;
-            return JsonValue::Object(map);
-        }
-        loop {
-            self.skip_ws();
-            let key = self.parse_string();
-            self.skip_ws();
-            self.expect_bytes(b":");
-            let val = self.parse_value();
-            assert!(
-                map.insert(key.clone(), val).is_none(),
-                "Duplicate JSON key '{key}'"
-            );
-            self.skip_ws();
-            match self.peek() {
-                b',' => self.pos += 1,
-                b'}' => {
-                    self.pos += 1;
-                    break;
+            fn visit_unit<E>(self) -> Result<JsonValue, E> {
+                Ok(JsonValue::Null)
+            }
+
+            fn visit_bool<E>(self, v: bool) -> Result<JsonValue, E> {
+                Ok(JsonValue::Bool(v))
+            }
+
+            fn visit_i64<E>(self, v: i64) -> Result<JsonValue, E> {
+                Ok(JsonValue::Number(v as f64))
+            }
+
+            fn visit_u64<E>(self, v: u64) -> Result<JsonValue, E> {
+                Ok(JsonValue::Number(v as f64))
+            }
+
+            fn visit_f64<E: de::Error>(self, v: f64) -> Result<JsonValue, E> {
+                if !v.is_finite() {
+                    return Err(E::custom(format!("Non-finite JSON number '{v}'")));
                 }
-                other => panic!("Expected ',' or '}}' in object, got {}", other as char),
+                Ok(JsonValue::Number(v))
             }
-        }
-        JsonValue::Object(map)
-    }
 
-    fn parse_array(&mut self) -> JsonValue {
-        self.expect_bytes(b"[");
-        self.skip_ws();
-        let mut arr = Vec::new();
-        if self.peek() == b']' {
-            self.pos += 1;
-            return JsonValue::Array(arr);
-        }
-        loop {
-            arr.push(self.parse_value());
-            self.skip_ws();
-            match self.peek() {
-                b',' => self.pos += 1,
-                b']' => {
-                    self.pos += 1;
-                    break;
+            fn visit_str<E>(self, v: &str) -> Result<JsonValue, E> {
+                Ok(JsonValue::Str(v.to_owned()))
+            }
+
+            fn visit_string<E>(self, v: String) -> Result<JsonValue, E> {
+                Ok(JsonValue::Str(v))
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<JsonValue, A::Error> {
+                let mut arr = Vec::new();
+                while let Some(StrictJson(elem)) = seq.next_element()? {
+                    arr.push(elem);
                 }
-                other => panic!("Expected ',' or ']' in array, got {}", other as char),
+                Ok(JsonValue::Array(arr))
             }
-        }
-        JsonValue::Array(arr)
-    }
 
-    fn parse_string(&mut self) -> String {
-        self.expect_bytes(b"\"");
-        let mut out = String::new();
-        while self.pos < self.bytes.len() {
-            let b = self.bytes[self.pos];
-            self.pos += 1;
-            match b {
-                b'"' => return out,
-                b'\\' => {
-                    assert!(
-                        self.pos < self.bytes.len(),
-                        "Dangling escape in JSON string"
-                    );
-                    let esc = self.bytes[self.pos];
-                    self.pos += 1;
-                    match esc {
-                        b'"' => out.push('"'),
-                        b'\\' => out.push('\\'),
-                        b'/' => out.push('/'),
-                        b'n' => out.push('\n'),
-                        b'r' => out.push('\r'),
-                        b't' => out.push('\t'),
-                        b'b' => out.push('\u{0008}'),
-                        b'f' => out.push('\u{000c}'),
-                        b'u' => {
-                            assert!(self.pos + 4 <= self.bytes.len(), "Truncated \\uXXXX escape");
-                            let hex = std::str::from_utf8(&self.bytes[self.pos..self.pos + 4])
-                                .expect("valid utf8 hex");
-                            let code = u32::from_str_radix(hex, 16).expect("valid hex escape");
-                            self.pos += 4;
-                            out.push(char::from_u32(code).expect("valid unicode scalar"));
-                        }
-                        other => panic!("Unknown JSON escape \\{}", other as char),
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<JsonValue, A::Error> {
+                let mut out = BTreeMap::new();
+                while let Some((k, StrictJson(v))) = map.next_entry::<String, StrictJson>()? {
+                    if out.insert(k.clone(), v).is_some() {
+                        return Err(de::Error::custom(format!("Duplicate JSON key '{k}'")));
                     }
                 }
-                _ => {
-                    self.pos -= 1;
-                    let rem = std::str::from_utf8(&self.bytes[self.pos..]).expect("valid utf8");
-                    let ch = rem.chars().next().expect("non-empty char");
-                    out.push(ch);
-                    self.pos += ch.len_utf8();
-                }
+                Ok(JsonValue::Object(out))
             }
         }
-        panic!("Unterminated JSON string");
-    }
 
-    fn parse_number(&mut self) -> JsonValue {
-        let start = self.pos;
-        if self.bytes[self.pos] == b'-' {
-            self.pos += 1;
-        }
-        while self.pos < self.bytes.len()
-            && (self.bytes[self.pos].is_ascii_digit()
-                || matches!(self.bytes[self.pos], b'.' | b'e' | b'E' | b'+' | b'-'))
-        {
-            self.pos += 1;
-        }
-        let s = std::str::from_utf8(&self.bytes[start..self.pos]).expect("valid utf8 number");
-        let n = s
-            .parse::<f64>()
-            .unwrap_or_else(|e| panic!("Invalid JSON number '{s}': {e}"));
-        assert!(n.is_finite(), "Non-finite JSON number '{s}'");
-        JsonValue::Number(n)
+        deserializer.deserialize_any(StrictJsonVisitor).map(Self)
     }
 }
 
-/// Parses a JSON string strictly (rejecting duplicate object keys and trailing bytes).
+/// Parses a JSON string strictly via `serde_json` (rejecting duplicate object keys and trailing bytes).
 pub fn parse_json_strict(raw: &str) -> JsonValue {
-    JsonParser::parse(raw)
+    serde_json::from_str::<StrictJson>(raw)
+        .unwrap_or_else(|e| panic!("Invalid JSON: {e}"))
+        .0
 }
 
 /// Reads and strictly parses a JSON file from disk.

@@ -226,8 +226,8 @@ fn test_challenge_zero_cost_memory_and_stats() {
         // No distance_evals: u64 field!
         assert_eq!(std::mem::size_of::<HeuristicScratch>(), 192);
 
-        // HnswIndex is 480 bytes without build_stats
-        assert_eq!(std::mem::size_of::<HnswIndex>(), 480);
+        // HnswIndex is 216 bytes without build_stats (HnswGraph 200 + matrix ref 8 + Option<Box<GraphBuildScratch>> 8)
+        assert_eq!(std::mem::size_of::<HnswIndex>(), 216);
     }
 
     #[cfg(feature = "instrument")]
@@ -258,8 +258,8 @@ fn test_challenge_zero_cost_memory_and_stats() {
             176
         );
 
-        // HnswIndex with build_stats: 480 + 8 (tracker) + 8 (scratch) + 176 (build_stats) = 672 bytes
-        assert_eq!(std::mem::size_of::<HnswIndex>(), 672);
+        // HnswIndex with build_stats: 216 + 176 (build_stats) = 392 bytes
+        assert_eq!(std::mem::size_of::<HnswIndex>(), 392);
     }
 }
 
@@ -322,7 +322,7 @@ fn test_challenge_canonical_tie_breaking_identical_duplicate_vectors() {
         seed: 42,
         ..Default::default()
     };
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, cfg).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, cfg).unwrap();
 
     // Query HNSW with high efSearch (>= num_vecs so entire graph is accessible)
     let hits = index.search_knn(&query_data, 10, 50).unwrap();
@@ -369,7 +369,7 @@ fn test_challenge_canonical_tie_breaking_orthogonal_hypercube_basis() {
         seed: 42,
         ..Default::default()
     };
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, cfg).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, cfg).unwrap();
 
     // Query HNSW with ef=32 so all equidistant nodes are explored
     let hits = index.search_knn(&query, 16, 32).unwrap();

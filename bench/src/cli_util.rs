@@ -7,7 +7,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use vector_search::dataset::SiftPreset;
+use crate::dataset::SiftPreset;
 use vector_search::error::{Result, VectorSearchError};
 
 /// Stateful cursor over CLI argument tokens (`args: &[String]`).

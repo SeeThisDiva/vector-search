@@ -1,4 +1,4 @@
-//! Dependency-free JSON serialization, file writing, and escape-aware extraction utilities.
+//! JSON serialization, file writing, and `serde_json`-backed extraction utilities.
 //!
 //! Internal support module shared across benchmark runners and CLI binaries.
 
@@ -9,6 +9,7 @@ use std::fs;
 use std::path::Path;
 use std::str::FromStr;
 
+use serde_json::Value;
 use vector_search::error::Result;
 
 /// Escapes a string for JSON string literal emission.
@@ -93,75 +94,109 @@ pub fn write_file_with_parents(path: &Path, contents: impl AsRef<[u8]>) -> Resul
     Ok(())
 }
 
-/// Parses 4 hex digits from `chars` into a `u16`.
-fn parse_hex4(chars: &mut std::str::CharIndices<'_>) -> Option<u16> {
-    let mut hex = [0_u8; 4];
-    for slot in &mut hex {
-        let (_, h) = chars.next()?;
-        if !h.is_ascii_hexdigit() {
-            return None;
-        }
-        *slot = h as u8;
+/// Looks up a nested JSON value strictly along `path` without falling back to other scopes.
+#[must_use]
+pub fn extract_json_path<'a>(mut value: &'a Value, path: &[&str]) -> Option<&'a Value> {
+    for &segment in path {
+        value = value.as_object()?.get(segment)?;
     }
-    let hex_str = std::str::from_utf8(&hex).ok()?;
-    u16::from_str_radix(hex_str, 16).ok()
+    Some(value)
 }
 
-/// Parses a JSON string literal starting immediately after the opening `"` at byte index 0,
-/// returning `(decoded_string, byte_index_after_closing_quote)`.
-fn parse_json_string_at_quote(after_open_quote: &str) -> Option<(String, usize)> {
-    let mut out = String::new();
-    let mut chars = after_open_quote.char_indices();
-    while let Some((idx, c)) = chars.next() {
-        match c {
-            '"' => return Some((out, idx + 1)),
-            '\\' => {
-                let (_, esc) = chars.next()?;
-                match esc {
-                    '"' => out.push('"'),
-                    '\\' => out.push('\\'),
-                    '/' => out.push('/'),
-                    'b' => out.push('\u{0008}'),
-                    'f' => out.push('\u{000c}'),
-                    'n' => out.push('\n'),
-                    'r' => out.push('\r'),
-                    't' => out.push('\t'),
-                    'u' => {
-                        let code = parse_hex4(&mut chars)?;
-                        if (0xD800..=0xDBFF).contains(&code) {
-                            let (_, backslash) = chars.next()?;
-                            let (_, u_ch) = chars.next()?;
-                            if backslash != '\\' || u_ch != 'u' {
-                                return None;
-                            }
-                            let low = parse_hex4(&mut chars)?;
-                            if !(0xDC00..=0xDFFF).contains(&low) {
-                                return None;
-                            }
-                            let cp = 0x10000
-                                + (((u32::from(code) - 0xD800) << 10) | (u32::from(low) - 0xDC00));
-                            out.push(char::from_u32(cp)?);
-                        } else if (0xDC00..=0xDFFF).contains(&code) {
-                            return None;
-                        } else {
-                            out.push(char::from_u32(u32::from(code))?);
-                        }
-                    }
-                    _ => return None,
+/// Finds `key` in `value`, preferring direct object keys at the current level before recursing
+/// into nested objects and arrays (preserving compatibility for callers that query nested fields
+/// such as `"m"` or `"graph_fingerprint"` by leaf name).
+fn find_key_value<'a>(value: &'a Value, key: &str) -> Option<&'a Value> {
+    match value {
+        Value::Object(map) => {
+            if let Some(direct) = map.get(key) {
+                return Some(direct);
+            }
+            for child in map.values() {
+                if let Some(found) = find_key_value(child, key) {
+                    return Some(found);
                 }
             }
-            _ => out.push(c),
+            None
         }
+        Value::Array(items) => {
+            for item in items {
+                if let Some(found) = find_key_value(item, key) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+fn parse_and_find(content: &str, key: &str) -> Option<Value> {
+    let root: Value = serde_json::from_str(content).ok()?;
+    find_key_value(&root, key).cloned()
+}
+
+/// Extracts a string field `"key": "..."` from valid JSON `content`, returning `None`
+/// if invalid, missing, `null`, or non-string.
+#[must_use]
+pub fn extract_json_string_field(content: &str, key: &str) -> Option<String> {
+    parse_and_find(content, key)?.as_str().map(str::to_owned)
+}
+
+/// Extracts a finite `f64` field (including negative and scientific notation) from `content`.
+#[must_use]
+pub fn extract_json_f64_field(content: &str, key: &str) -> Option<f64> {
+    parse_and_find(content, key)?
+        .as_f64()
+        .filter(|v| v.is_finite())
+}
+
+/// Extracts a `u64` field from `content`, returning `None` if missing, `null`, or non-integer.
+#[must_use]
+pub fn extract_json_u64_field(content: &str, key: &str) -> Option<u64> {
+    parse_and_find(content, key)?.as_u64()
+}
+
+/// Extracts a `usize` field from `content`, returning `None` if missing, `null`, or non-integer.
+#[must_use]
+pub fn extract_json_usize_field(content: &str, key: &str) -> Option<usize> {
+    let n = extract_json_u64_field(content, key)?;
+    usize::try_from(n).ok()
+}
+
+/// Extracts a boolean field (`true` / `false`) from `content`.
+#[must_use]
+pub fn extract_json_bool_field(content: &str, key: &str) -> Option<bool> {
+    parse_and_find(content, key)?.as_bool()
+}
+
+/// Advances from the opening `"` byte at `start` to the byte index immediately after the closing `"`.
+fn skip_json_string(bytes: &[u8], start: usize) -> Option<usize> {
+    let mut i = start + 1;
+    let mut escape = false;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if escape {
+            escape = false;
+        } else if b == b'\\' {
+            escape = true;
+        } else if b == b'"' {
+            return Some(i + 1);
+        }
+        i += 1;
     }
     None
 }
 
-/// Finds the start of the JSON value for `key` using first-match-anywhere semantics while
-/// skipping string literal contents so `"key":` inside escaped strings never triggers false matches.
-///
-/// Note: Intentionally does not track `{}`/`[]` nesting depth because benchmark callers (e.g.,
-/// `golden.rs`) query nested fields such as `"m"` and `"graph_fingerprint"` directly by key name.
-fn find_key_value_start<'a>(content: &'a str, key: &str) -> Option<&'a str> {
+/// Extracts the inner slice `[...]` for an array field `"key": [...]` from RFC 8259-validated
+/// JSON `content`.
+#[must_use]
+pub fn extract_json_array_slice<'a>(content: &'a str, key: &str) -> Option<&'a str> {
+    let root: Value = serde_json::from_str(content).ok()?;
+    if !find_key_value(&root, key).is_some_and(Value::is_array) {
+        return None;
+    }
+
     let bytes = content.as_bytes();
     let mut i = 0_usize;
     while i < bytes.len() {
@@ -169,116 +204,39 @@ fn find_key_value_start<'a>(content: &'a str, key: &str) -> Option<&'a str> {
             i += 1;
             continue;
         }
-        let inner_start = i + 1;
-        let (parsed_key, consumed) = parse_json_string_at_quote(&content[inner_start..])?;
-        let mut cursor = inner_start + consumed;
+        let end = skip_json_string(bytes, i)?;
+        let decoded = serde_json::from_str::<String>(&content[i..end]).ok()?;
+        let mut cursor = end;
         while cursor < bytes.len() && bytes[cursor].is_ascii_whitespace() {
             cursor += 1;
         }
-        if cursor < bytes.len() && bytes[cursor] == b':' && parsed_key == key {
-            return Some(content[cursor + 1..].trim_start());
-        }
-        i = inner_start + consumed;
-    }
-    None
-}
-
-fn extract_json_scalar_token<'a>(content: &'a str, key: &str) -> Option<&'a str> {
-    let rest = find_key_value_start(content, key)?;
-    let end = rest.find([',', '\n', '\r', '}', ']']).unwrap_or(rest.len());
-    Some(rest[..end].trim())
-}
-
-/// Extracts an escape-aware string field `"key": "..."` from `content`, returning `None`
-/// if missing or `null`.
-#[must_use]
-pub fn extract_json_string_field(content: &str, key: &str) -> Option<String> {
-    let rest = find_key_value_start(content, key)?;
-    let inner = rest.strip_prefix('"')?;
-    parse_json_string_at_quote(inner).map(|(s, _)| s)
-}
-
-/// Extracts a finite `f64` field (including negative and scientific notation) from `content`.
-#[must_use]
-pub fn extract_json_f64_field(content: &str, key: &str) -> Option<f64> {
-    let tok = extract_json_scalar_token(content, key)?;
-    if tok == "null" {
-        return None;
-    }
-    let first = *tok.as_bytes().first()?;
-    if !(first.is_ascii_digit() || first == b'-' || first == b'+') {
-        return None;
-    }
-    tok.parse::<f64>().ok().filter(|v| v.is_finite())
-}
-
-/// Extracts a `u64` field from `content`, returning `None` if missing, `null`, or non-integer.
-#[must_use]
-pub fn extract_json_u64_field(content: &str, key: &str) -> Option<u64> {
-    let tok = extract_json_scalar_token(content, key)?;
-    if tok == "null" {
-        return None;
-    }
-    tok.parse::<u64>().ok()
-}
-
-/// Extracts a `usize` field from `content`, returning `None` if missing, `null`, or non-integer.
-#[must_use]
-pub fn extract_json_usize_field(content: &str, key: &str) -> Option<usize> {
-    let tok = extract_json_scalar_token(content, key)?;
-    if tok == "null" {
-        return None;
-    }
-    tok.parse::<usize>().ok()
-}
-
-/// Extracts a boolean field (`true` / `false`) from `content`.
-#[must_use]
-pub fn extract_json_bool_field(content: &str, key: &str) -> Option<bool> {
-    match extract_json_scalar_token(content, key)? {
-        "true" => Some(true),
-        "false" => Some(false),
-        _ => None,
-    }
-}
-
-/// Extracts the inner slice `[...]` for an array field `"key": [...]` using escape-aware
-/// bracket depth tracking.
-#[must_use]
-pub fn extract_json_array_slice<'a>(content: &'a str, key: &str) -> Option<&'a str> {
-    let rest = find_key_value_start(content, key)?;
-    if !rest.starts_with('[') {
-        return None;
-    }
-    let bytes = rest.as_bytes();
-    let mut depth = 0_usize;
-    let mut in_str = false;
-    let mut escape = false;
-
-    for (idx, &b) in bytes.iter().enumerate() {
-        if escape {
-            escape = false;
-            continue;
-        }
-        if in_str {
-            if b == b'\\' {
-                escape = true;
-            } else if b == b'"' {
-                in_str = false;
-            }
-            continue;
-        }
-        match b {
-            b'"' => in_str = true,
-            b'[' => depth += 1,
-            b']' => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    return Some(&rest[1..idx]);
+        if cursor < bytes.len() && bytes[cursor] == b':' && decoded == key {
+            let rest = content[cursor + 1..].trim_start();
+            if rest.starts_with('[') {
+                let rbytes = rest.as_bytes();
+                let mut depth = 0_usize;
+                let mut j = 0_usize;
+                while j < rbytes.len() {
+                    match rbytes[j] {
+                        b'"' => j = skip_json_string(rbytes, j)?,
+                        b'[' => {
+                            depth += 1;
+                            j += 1;
+                        }
+                        b']' => {
+                            depth = depth.saturating_sub(1);
+                            if depth == 0 {
+                                return Some(&rest[1..j]);
+                            }
+                            j += 1;
+                        }
+                        _ => j += 1,
+                    }
                 }
+                return None;
             }
-            _ => {}
         }
+        i = end;
     }
     None
 }
@@ -291,39 +249,31 @@ pub fn split_top_level_json_objects(slice: &str) -> Vec<&str> {
     let mut objs = Vec::new();
     let mut depth = 0_usize;
     let mut obj_start: Option<usize> = None;
-    let mut in_str = false;
-    let mut escape = false;
+    let mut i = 0_usize;
 
-    for (idx, &b) in bytes.iter().enumerate() {
-        if escape {
-            escape = false;
-            continue;
-        }
-        if in_str {
-            if b == b'\\' {
-                escape = true;
-            } else if b == b'"' {
-                in_str = false;
-            }
-            continue;
-        }
-        match b {
-            b'"' => in_str = true,
+    while i < bytes.len() {
+        match bytes[i] {
+            b'"' => match skip_json_string(bytes, i) {
+                Some(end) => i = end,
+                None => break,
+            },
             b'{' => {
                 if depth == 0 {
-                    obj_start = Some(idx);
+                    obj_start = Some(i);
                 }
                 depth += 1;
+                i += 1;
             }
             b'}' if depth > 0 => {
                 depth -= 1;
                 if depth == 0 {
                     if let Some(start) = obj_start.take() {
-                        objs.push(&slice[start..=idx]);
+                        objs.push(&slice[start..=i]);
                     }
                 }
+                i += 1;
             }
-            _ => {}
+            _ => i += 1,
         }
     }
     objs
@@ -385,6 +335,7 @@ mod tests {
   "null_num": null,
   "flag": true,
   "empty_flag": false,
+  "nested": {"inner": {"k": 99}},
   "arr": [
     {"id": 1, "label": "a[0] }"},
     {"id": 2, "label": "b\\"}
@@ -398,6 +349,7 @@ mod tests {
             extract_json_string_field(json, "utf8").as_deref(),
             Some("café µs")
         );
+        // Direct top-level key wins over nested collision
         assert_eq!(extract_json_usize_field(json, "k"), Some(10));
         assert_eq!(extract_json_u64_field(json, "k"), Some(10));
         assert_eq!(extract_json_f64_field(json, "neg_float"), Some(-1.25e-4));
@@ -406,6 +358,13 @@ mod tests {
         assert_eq!(extract_json_u64_field(json, "null_num"), None);
         assert_eq!(extract_json_bool_field(json, "flag"), Some(true));
         assert_eq!(extract_json_bool_field(json, "empty_flag"), Some(false));
+
+        let root: Value = serde_json::from_str(json).unwrap();
+        assert_eq!(
+            extract_json_path(&root, &["nested", "inner", "k"]).and_then(Value::as_u64),
+            Some(99)
+        );
+        assert_eq!(extract_json_path(&root, &["nested", "missing"]), None);
 
         let arr = extract_json_array_slice(json, "arr").unwrap();
         let objs = split_top_level_json_objects(arr);

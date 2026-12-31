@@ -21,7 +21,7 @@ use vector_search::recall::compute_recall_at_k;
 fn test_adv_empty_matrix_and_batch_variations() {
     let empty = RowMatrix::<f32>::empty();
     let config = HnswConfig::default();
-    let mut index = HnswIndex::build(&empty, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&empty, Metric::L2Squared, config).unwrap();
 
     assert_eq!(index.num_vectors(), 0);
     assert_eq!(index.max_layer(), 0);
@@ -57,7 +57,7 @@ fn test_adv_empty_matrix_and_batch_variations() {
 fn test_adv_single_vector_edge_cases() {
     let single = RowMatrix::from_rows(&[vec![42.0_f32, -17.5, 0.001]]).unwrap();
     let config = HnswConfig::default();
-    let mut index = HnswIndex::build(&single, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&single, Metric::L2Squared, config).unwrap();
 
     assert_eq!(index.num_vectors(), 1);
     assert_eq!(index.entry_point(), Some(0));
@@ -107,7 +107,7 @@ fn test_adv_single_vector_edge_cases() {
 fn test_adv_k_greater_than_n_and_ef_less_than_k() {
     let (base, queries) = generate_synthetic_sift(7, 3, 16, 2, 88).unwrap();
     let config = HnswConfig::default();
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
 
     for q in queries.iter_rows() {
         // k=100 > N=7, ef_search=1 < k -> both extremes simultaneously
@@ -145,7 +145,7 @@ fn test_adv_massive_identical_duplicates() {
         seed: 42,
         ..Default::default()
     };
-    let mut index_default = HnswIndex::build(&base, Metric::L2Squared, config_default).unwrap();
+    let index_default = HnswIndex::build(&base, Metric::L2Squared, config_default).unwrap();
     let res_25 = index_default.search_knn(&identical_vec, 25, 50).unwrap();
     assert_eq!(res_25.len(), 25);
     for (i, &(dist, id)) in res_25.iter().enumerate() {
@@ -164,7 +164,7 @@ fn test_adv_massive_identical_duplicates() {
         seed: 42,
         ..Default::default()
     };
-    let mut index_saturated = HnswIndex::build(&base, Metric::L2Squared, config_saturated).unwrap();
+    let index_saturated = HnswIndex::build(&base, Metric::L2Squared, config_saturated).unwrap();
     let res_saturated = index_saturated.search_knn(&identical_vec, 25, 50).unwrap();
     assert_eq!(
         res_saturated.len(),
@@ -198,7 +198,7 @@ fn test_adv_clustered_duplicates_ranking() {
         ef_construction: 20,
         ..Default::default()
     };
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
 
     // Query near cluster 0
     let res = index.search_knn(&[0.1, 0.1], 15, 20).unwrap();
@@ -238,7 +238,7 @@ fn test_adv_sparse_graph_tiny_m_high_dim() {
         seed: 777,
         ..Default::default()
     };
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
 
     // Verify degree caps are strictly respected
     for u in 0..200 {
@@ -287,7 +287,7 @@ fn test_adv_heuristic_keep_pruned_false_collinear() {
         seed: 42,
         ..Default::default()
     };
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
 
     // Query somewhere along the line
     let hits = index.search_knn(&[15.0, 0.0], 5, 20).unwrap();
@@ -315,7 +315,7 @@ fn test_adv_euclidean_and_inner_product_parity() {
         seed: 42,
         ..Default::default()
     };
-    let mut idx_euc = HnswIndex::build(&base, Metric::Euclidean, config.clone()).unwrap();
+    let idx_euc = HnswIndex::build(&base, Metric::Euclidean, config.clone()).unwrap();
 
     let mut euc_rows = Vec::new();
     for q in queries.iter_rows() {
@@ -335,7 +335,7 @@ fn test_adv_euclidean_and_inner_product_parity() {
     let exact_ip = ExactKnn::from_base(Metric::InnerProduct, base.clone()).unwrap();
     let gt_ip = exact_ip.search(&queries, 5).unwrap();
 
-    let mut idx_ip = HnswIndex::build(&base, Metric::InnerProduct, config).unwrap();
+    let idx_ip = HnswIndex::build(&base, Metric::InnerProduct, config).unwrap();
     let mut ip_rows = Vec::new();
     for q in queries.iter_rows() {
         let hits = idx_ip.search_knn(q, 5, 50).unwrap();
@@ -364,7 +364,7 @@ fn test_adv_batch_parallel_worker_variations() {
         seed: 42,
         ..Default::default()
     };
-    let mut index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&base, Metric::L2Squared, config).unwrap();
 
     let seq_res = index.search_batch(&queries, 10, 40).unwrap();
 
@@ -409,9 +409,9 @@ fn test_adv_multi_instance_bit_exact_reproducibility() {
     };
 
     // Build 3 separate indices from identical seed
-    let mut index_a = HnswIndex::build(&base, Metric::L2Squared, config.clone()).unwrap();
-    let mut index_b = HnswIndex::build(&base, Metric::L2Squared, config.clone()).unwrap();
-    let mut index_c = HnswIndex::build(&base, Metric::L2Squared, config.clone()).unwrap();
+    let index_a = HnswIndex::build(&base, Metric::L2Squared, config.clone()).unwrap();
+    let index_b = HnswIndex::build(&base, Metric::L2Squared, config.clone()).unwrap();
+    let index_c = HnswIndex::build(&base, Metric::L2Squared, config.clone()).unwrap();
 
     // Verify structural equality: entry points and max layers match
     assert_eq!(index_a.entry_point(), index_b.entry_point());
@@ -477,7 +477,7 @@ fn test_adv_extended_ef_search_ladder_monotonicity() {
         seed: 42,
         ..Default::default()
     };
-    let mut index = HnswIndex::build(&loaded.base, Metric::L2Squared, config).unwrap();
+    let index = HnswIndex::build(&loaded.base, Metric::L2Squared, config).unwrap();
 
     let extended_ladder = [5_usize, 10, 15, 25, 50, 75, 100, 150, 200];
     let mut recalls = Vec::new();

@@ -7,11 +7,12 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use crate::core_bench::{detect_provenance, Phase1DatasetMode};
-use crate::hardware::{current_utc_rfc3339, detect_hardware, get_peak_rss_mb};
-use vector_search::dataset::{
-    generate_synthetic_sift, load_custom_dataset_with_options, load_or_download_sift_with_options,
-    DatasetSource, LoadedDataset, SiftPreset,
+use crate::dataset::{
+    load_custom_dataset_with_options, load_or_download_sift_with_options, DatasetSource,
+    LoadedDataset, SiftPreset,
 };
+use crate::hardware::{current_utc_rfc3339, detect_hardware, get_peak_rss_mb};
+use vector_search::dataset::generate_synthetic_sift;
 use vector_search::distance::Metric;
 use vector_search::error::Result;
 use vector_search::hnsw::{HnswIndex, VisitedTracker};

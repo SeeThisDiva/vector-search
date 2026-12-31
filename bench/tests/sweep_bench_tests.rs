@@ -15,10 +15,10 @@ use std::fs;
 use std::path::PathBuf;
 
 use common::TempTestDir;
-use vector_search::dataset::{DatasetSource, LoadedDataset};
 use vector_search::distance::Metric;
 use vector_search::matrix::RowMatrix;
 use vector_search_bench::core_bench::Phase1DatasetMode;
+use vector_search_bench::dataset::{DatasetSource, LoadedDataset};
 use vector_search_bench::sweep::{
     can_resume_existing_report, load_or_compute_phase4_ground_truth, run_phase4_sweep,
     Phase4GridSpec, Phase4IndexConfig, Phase4SweepConfig,

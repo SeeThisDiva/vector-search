@@ -285,7 +285,7 @@ fn test_strategy2_sift10k_recall_against_ground_truth() {
 #[test]
 fn test_strategy2_unfiltered_search_and_fingerprint_bit_identical() {
     let matrix = make_synthetic_2d_matrix(100);
-    let mut index = make_synthetic_2d_index(&matrix);
+    let index = make_synthetic_2d_index(&matrix);
     let query = [15.0_f32, 8.0_f32];
     let k = 5;
     let ef_search = 50;

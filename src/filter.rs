@@ -1,4 +1,4 @@
-//! Filter predicates and bitset acceleration structures for Milestone M3.
+//! Filter predicates and bitset acceleration structures for filtered HNSW search.
 //!
 //! Provides:
 //! - [`FilterPredicate`]: Abstraction for evaluating boolean filter constraints over vector IDs.
@@ -362,8 +362,8 @@ where
     F: Fn(u32) -> bool + Send + Sync,
 {
     closure: F,
-    /// Estimated selectivity fraction in $[0.0, 1.0]$.
-    pub est_sel: f64,
+    /// Estimated selectivity fraction clamped to $[0.0, 1.0]$.
+    est_sel: f64,
 }
 
 impl<F> LambdaPredicate<F>
@@ -371,8 +371,18 @@ where
     F: Fn(u32) -> bool + Send + Sync,
 {
     /// Creates a new `LambdaPredicate` with given closure and estimated selectivity.
+    ///
+    /// Non-finite values default to `1.0`; finite values are clamped to `[0.0, 1.0]`.
     pub fn new(closure: F, est_sel: f64) -> Self {
-        Self { closure, est_sel }
+        let sanitized = if est_sel.is_finite() {
+            est_sel.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        Self {
+            closure,
+            est_sel: sanitized,
+        }
     }
 
     /// Estimated selectivity fraction.

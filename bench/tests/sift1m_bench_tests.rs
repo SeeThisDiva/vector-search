@@ -128,7 +128,7 @@ fn parallel_search_rejects_non_finite_query_instead_of_panicking() {
 
     // Even on an empty index (0 inserted vectors), non-finite queries and dimension
     // mismatches must be rejected consistently with the sequential path.
-    let mut empty_index = HnswIndex::new(&base, Metric::L2Squared, HnswConfig::default());
+    let empty_index = HnswIndex::new(&base, Metric::L2Squared, HnswConfig::default());
     let nan_queries = RowMatrix::from_rows(&[vec![f32::NAN; 8]]).unwrap();
     assert!(matches!(
         empty_index.search_batch(&nan_queries, 5, 20),
@@ -406,7 +406,9 @@ fn phase3_prefix_fvecs_loading_graph_only_bytes_and_config_validation() {
         gc.total_graph_bytes(),
         index.memory_bytes() + gc.heuristic_scratch_bytes
     );
-    assert!((index.bytes_per_vector() - index.graph_only_bytes_per_vector() - 4.0).abs() < 1e-9);
+    assert_eq!(gc.visited_tracker_tags_bytes, 0);
+    assert_eq!(gc.heuristic_scratch_bytes, 0);
+    assert!((index.bytes_per_vector() - index.graph_only_bytes_per_vector()).abs() < 1e-9);
 
     let mut tracker = VisitedTracker::new(index.num_vectors());
     let timed = index
@@ -514,8 +516,7 @@ fn test_keep_pruned_shrink_config_override() {
 
     let idx_default = HnswIndex::build(&base, Metric::L2Squared, cfg_default).unwrap();
     let idx_explicit_true = HnswIndex::build(&base, Metric::L2Squared, cfg_explicit_true).unwrap();
-    let mut idx_shrink_false =
-        HnswIndex::build(&base, Metric::L2Squared, cfg_shrink_false).unwrap();
+    let idx_shrink_false = HnswIndex::build(&base, Metric::L2Squared, cfg_shrink_false).unwrap();
 
     // Explicit Some(true) must match default (None) bit-for-bit
     assert_eq!(

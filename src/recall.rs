@@ -6,7 +6,7 @@ use crate::error::{Result, VectorSearchError};
 use crate::matrix::RowMatrix;
 
 /// Query latency summary statistics across a benchmark batch.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct LatencyStats {
     pub num_queries: usize,
     pub total_s: f64,
@@ -19,22 +19,6 @@ pub struct LatencyStats {
     pub max_ms: f64,
 }
 
-impl Default for LatencyStats {
-    fn default() -> Self {
-        Self {
-            num_queries: 0,
-            total_s: 0.0,
-            qps: 0.0,
-            min_ms: 0.0,
-            mean_ms: 0.0,
-            p50_ms: 0.0,
-            p95_ms: 0.0,
-            p99_ms: 0.0,
-            max_ms: 0.0,
-        }
-    }
-}
-
 /// Computes linear-interpolated `p`-th percentile (`p` in `[0.0, 100.0]`) on a sorted slice.
 ///
 /// Matches standard `numpy.percentile(..., method="linear")` behavior.
@@ -42,6 +26,9 @@ impl Default for LatencyStats {
 pub fn percentile_sorted(sorted: &[f64], p: f64) -> f64 {
     if sorted.is_empty() {
         return 0.0;
+    }
+    if !p.is_finite() {
+        return f64::NAN;
     }
     if sorted.len() == 1 {
         return sorted[0];
@@ -78,7 +65,7 @@ pub fn compute_latency_stats(latencies_ms: &[f64], total_elapsed_s: f64) -> Late
     let n = sorted.len();
     let sum_ms: f64 = sorted.iter().sum();
     let mean_ms = sum_ms / (n as f64);
-    let effective_total_s = if total_elapsed_s > 0.0 {
+    let effective_total_s = if total_elapsed_s > 0.0 && sorted.len() == latencies_ms.len() {
         total_elapsed_s
     } else {
         sum_ms / 1000.0
@@ -207,13 +194,13 @@ pub fn evaluate_recall_summary(
     Ok(results)
 }
 
-/// Computes `(median, min, max)` over `values`, returning `(0.0, 0.0, 0.0)` when empty.
+/// Computes `(median, min, max)` over finite `values`, returning `(0.0, 0.0, 0.0)` when empty.
 #[must_use]
 pub fn median_min_max(values: &[f64]) -> (f64, f64, f64) {
-    if values.is_empty() {
+    let mut sorted: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
+    if sorted.is_empty() {
         return (0.0, 0.0, 0.0);
     }
-    let mut sorted = values.to_vec();
     sorted.sort_by(f64::total_cmp);
     (
         percentile_sorted(&sorted, 50.0),

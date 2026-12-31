@@ -1,16 +1,15 @@
-//! Public SIFT (`siftsmall` & `SIFT1M`) dataset loader/downloader, custom `.fvecs` loader,
-//! and deterministic synthetic clustered Gaussian SIFT generator.
+//! Public SIFT (`siftsmall` & `SIFT1M`) dataset loader/downloader and custom `.fvecs` loader.
 
 use std::fmt;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Instant;
 
-use super::texmex_io::{read_fvecs_max_rows, read_ivecs_max_rows};
-use crate::error::{Result, VectorSearchError};
-use crate::matrix::RowMatrix;
-use crate::rng::DeterministicRng;
+use vector_search::dataset::{generate_synthetic_sift, read_fvecs_max_rows, read_ivecs_max_rows};
+use vector_search::error::{Result, VectorSearchError};
+use vector_search::matrix::RowMatrix;
 
 const SIFTSMALL_URLS: &[&str] = &[
     "https://huggingface.co/datasets/vecdata/siftsmall/resolve/main/siftsmall.tar.gz",
@@ -24,6 +23,10 @@ const SIFT1M_QUERY_URL: &str =
 const SIFT1M_GT_URL: &str =
     "https://huggingface.co/datasets/qbo-odp/sift1m/resolve/main/sift_groundtruth.ivecs";
 const SIFT1M_ARCHIVE_URL: &str = "ftp://ftp.irisa.fr/local/texmex/corpus/sift.tar.gz";
+
+fn download_err(msg: impl Into<String>) -> VectorSearchError {
+    VectorSearchError::Io(io::Error::other(msg.into()))
+}
 
 /// Standard public SIFT benchmark corpus presets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,103 +171,6 @@ pub struct LoadedDataset {
     pub official_ground_truth: Option<RowMatrix<i32>>,
     pub source: DatasetSource,
     pub load_time_s: f64,
-}
-
-/// Generates deterministic clustered Gaussian SIFT-like `f32` base and query vectors.
-///
-/// Models realistic multi-cluster descriptor manifolds:
-/// 1. `num_clusters` centroids normalized onto the unit hypersphere and scaled by $\sqrt{D} \cdot 10$.
-/// 2. `num_base` vectors sampled around assigned cluster centroids ($\sigma = 0.15 \cdot \text{scale}$).
-/// 3. `num_query` vectors: 85% sampled near cluster centroids, 15% sampled across wider global spread.
-pub fn generate_synthetic_sift(
-    num_base: usize,
-    num_query: usize,
-    dim: usize,
-    num_clusters: usize,
-    seed: u64,
-) -> Result<(RowMatrix<f32>, RowMatrix<f32>)> {
-    if num_base == 0 {
-        return Err(VectorSearchError::InvalidArgument(
-            "num_base must be positive (> 0)".to_string(),
-        ));
-    }
-    if num_query == 0 {
-        return Err(VectorSearchError::InvalidArgument(
-            "num_query must be positive (> 0)".to_string(),
-        ));
-    }
-    if dim == 0 {
-        return Err(VectorSearchError::InvalidArgument(
-            "dim must be positive (> 0)".to_string(),
-        ));
-    }
-
-    let clusters = num_clusters.max(1);
-    let mut rng = DeterministicRng::new(seed);
-    let scale_factor = (dim as f64).sqrt() * 10.0;
-    let cluster_std = scale_factor * 0.15;
-
-    // 1. Cluster centroids on scaled hypersphere
-    let centroid_elems = clusters.checked_mul(dim).ok_or_else(|| {
-        VectorSearchError::InvalidArgument("num_clusters * dim overflows usize".to_string())
-    })?;
-    let mut centroids = vec![0.0_f32; centroid_elems];
-    for c in 0..clusters {
-        let start = c * dim;
-        let slice = &mut centroids[start..start + dim];
-        let mut norm_sq = 0.0_f64;
-        for val in slice.iter_mut() {
-            let sample = rng.next_standard_normal_f64();
-            *val = sample as f32;
-            norm_sq += sample * sample;
-        }
-        let norm = if norm_sq > 0.0 { norm_sq.sqrt() } else { 1.0 };
-        let factor = (scale_factor / norm) as f32;
-        for val in slice.iter_mut() {
-            *val *= factor;
-        }
-    }
-
-    // 2. Base vectors clustered around centroids
-    let base_len = num_base.checked_mul(dim).ok_or_else(|| {
-        VectorSearchError::InvalidArgument("num_base * dim overflows usize".to_string())
-    })?;
-    let mut base_data = Vec::with_capacity(base_len);
-    for _ in 0..num_base {
-        let cid = rng.next_usize(clusters);
-        let centroid = &centroids[cid * dim..(cid + 1) * dim];
-        for &c_val in centroid {
-            let noise = rng.next_normal_f32(0.0, cluster_std);
-            base_data.push(c_val + noise);
-        }
-    }
-
-    // 3. Query vectors (85% near-cluster, 15% wide-spread)
-    let query_len = num_query.checked_mul(dim).ok_or_else(|| {
-        VectorSearchError::InvalidArgument("num_query * dim overflows usize".to_string())
-    })?;
-    let mut query_data = Vec::with_capacity(query_len);
-    let num_near = ((num_query as f64) * 0.85) as usize;
-    let num_wide = num_query - num_near;
-
-    for _ in 0..num_near {
-        let cid = rng.next_usize(clusters);
-        let centroid = &centroids[cid * dim..(cid + 1) * dim];
-        for &c_val in centroid {
-            let noise = rng.next_normal_f32(0.0, cluster_std * 0.8);
-            query_data.push(c_val + noise);
-        }
-    }
-
-    for _ in 0..num_wide {
-        for _ in 0..dim {
-            query_data.push(rng.next_normal_f32(0.0, scale_factor));
-        }
-    }
-
-    let base = RowMatrix::new(num_base, dim, base_data)?;
-    let query = RowMatrix::new(num_query, dim, query_data)?;
-    Ok((base, query))
 }
 
 /// Loads user-provided `.fvecs` (and optional `.ivecs` ground truth) files from disk.
@@ -584,7 +490,7 @@ fn download_sift_preset(preset: SiftPreset, cache_dir: &Path) -> Result<()> {
                 }
             }
             let _ = fs::remove_file(&archive_part);
-            Err(VectorSearchError::DownloadFailed(errors.join("; ")))
+            Err(download_err(errors.join("; ")))
         }
         SiftPreset::Sift1M => {
             let target_dir = cache_dir.join("sift1m");
@@ -660,7 +566,7 @@ fn download_sift_preset(preset: SiftPreset, cache_dir: &Path) -> Result<()> {
                 Err(e) => {
                     let _ = fs::remove_file(&archive_part);
                     errors.push(format!("{SIFT1M_ARCHIVE_URL}: {e}"));
-                    Err(VectorSearchError::DownloadFailed(errors.join("; ")))
+                    Err(download_err(errors.join("; ")))
                 }
             }
         }
@@ -683,20 +589,14 @@ fn run_curl_download(url: &str, dest: &Path, max_time_secs: u64) -> Result<()> {
         .arg(dest)
         .arg(url)
         .status()
-        .map_err(|e| {
-            VectorSearchError::DownloadFailed(format!("failed to invoke system curl: {e}"))
-        })?;
+        .map_err(|e| download_err(format!("failed to invoke system curl: {e}")))?;
 
     if !status.success() {
-        return Err(VectorSearchError::DownloadFailed(format!(
-            "curl exited with status {status}"
-        )));
+        return Err(download_err(format!("curl exited with status {status}")));
     }
     let meta = fs::metadata(dest)?;
     if meta.len() == 0 {
-        return Err(VectorSearchError::DownloadFailed(
-            "downloaded file is 0 bytes".to_string(),
-        ));
+        return Err(download_err("downloaded file is 0 bytes"));
     }
     Ok(())
 }
@@ -708,12 +608,10 @@ fn run_tar_extract(archive_path: &Path, dest_dir: &Path) -> Result<()> {
         .arg("-C")
         .arg(dest_dir)
         .status()
-        .map_err(|e| {
-            VectorSearchError::DownloadFailed(format!("failed to invoke system tar: {e}"))
-        })?;
+        .map_err(|e| download_err(format!("failed to invoke system tar: {e}")))?;
 
     if !status.success() {
-        return Err(VectorSearchError::DownloadFailed(format!(
+        return Err(download_err(format!(
             "tar extraction exited with status {status}"
         )));
     }

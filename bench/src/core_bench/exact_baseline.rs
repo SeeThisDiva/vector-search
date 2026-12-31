@@ -7,9 +7,10 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
 
+use crate::dataset::{DatasetSource, SiftPreset};
 use crate::hardware::{detect_hardware, HardwareInfo};
 use crate::json_util::{escape_json, opt_path_json};
-use vector_search::dataset::{write_fvecs, write_ivecs, DatasetSource, SiftPreset};
+use vector_search::dataset::{write_fvecs, write_ivecs};
 use vector_search::distance::Metric;
 use vector_search::error::{Result, VectorSearchError};
 use vector_search::exact_knn::ExactKnn;

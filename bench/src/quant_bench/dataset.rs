@@ -4,9 +4,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::dataset::{load_or_download_sift_with_options, DatasetSource, SiftPreset};
 use vector_search::dataset::{
-    generate_synthetic_sift, inspect_fvecs_header, load_or_download_sift_with_options,
-    read_fvecs_max_rows, read_ivecs, read_ivecs_max_rows, write_ivecs, DatasetSource, SiftPreset,
+    generate_synthetic_sift, inspect_fvecs_header, read_fvecs_max_rows, read_ivecs,
+    read_ivecs_max_rows, write_ivecs,
 };
 use vector_search::distance::Metric;
 use vector_search::error::{Result, VectorSearchError};

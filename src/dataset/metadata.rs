@@ -1,10 +1,10 @@
 //! Deterministic filtered search metadata generation (Mode A & Mode B) and bitset binary I/O.
 
 use std::fs::{self, File};
-use std::io::{BufReader, BufWriter, Read, Write};
+use std::io::{BufReader, Read, Write};
 use std::path::Path;
 
-use super::texmex_io::{ensure_parent_dir, write_ivecs, IO_BUF_CAPACITY};
+use super::texmex_io::{write_file_atomic, write_ivecs, IO_BUF_CAPACITY};
 use crate::distance::l2_squared;
 use crate::error::{Result, VectorSearchError};
 use crate::filter::DenseBitset;
@@ -357,19 +357,15 @@ const BITSET_MAGIC: &[u8; 8] = b"BITSET\x01\x00";
 /// - 8 bytes: `num_words` as `u64` little-endian
 /// - `8 * num_words` bytes: 64-bit words as little-endian
 pub fn write_bitset<P: AsRef<Path>>(path: P, bitset: &DenseBitset) -> Result<()> {
-    let path_ref = path.as_ref();
-    ensure_parent_dir(path_ref)?;
-    let file = File::create(path_ref)?;
-    let mut writer = BufWriter::with_capacity(IO_BUF_CAPACITY, file);
-
-    writer.write_all(BITSET_MAGIC)?;
-    writer.write_all(&(bitset.len() as u64).to_le_bytes())?;
-    writer.write_all(&(bitset.words().len() as u64).to_le_bytes())?;
-    for &word in bitset.words() {
-        writer.write_all(&word.to_le_bytes())?;
-    }
-    writer.flush()?;
-    Ok(())
+    write_file_atomic(path.as_ref(), |writer| {
+        writer.write_all(BITSET_MAGIC)?;
+        writer.write_all(&(bitset.len() as u64).to_le_bytes())?;
+        writer.write_all(&(bitset.words().len() as u64).to_le_bytes())?;
+        for &word in bitset.words() {
+            writer.write_all(&word.to_le_bytes())?;
+        }
+        Ok(())
+    })
 }
 
 /// Reads a `DenseBitset` from a structured little-endian binary file.
@@ -455,7 +451,7 @@ pub fn write_bitset_as_ivecs<P: AsRef<Path>>(path: P, bitset: &DenseBitset) -> R
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dataset::sift::generate_synthetic_sift;
+    use crate::dataset::synthetic::generate_synthetic_sift;
     use crate::dataset::texmex_io::read_ivecs;
 
     #[test]
@@ -614,10 +610,23 @@ mod tests {
         }
     }
 
+    fn unique_temp_path(label: &str, ext: &str) -> std::path::PathBuf {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        use std::time::{SystemTime, UNIX_EPOCH};
+        static SEQ: AtomicU64 = AtomicU64::new(0);
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let seq = SEQ.fetch_add(1, Ordering::Relaxed);
+        std::env::temp_dir().join(format!(
+            "vs_metadata_{label}_{}_{nanos}_{seq}.{ext}",
+            std::process::id()
+        ))
+    }
+
     #[test]
     fn test_bitset_binary_io_roundtrip() {
-        let temp_dir = std::env::temp_dir();
-        let file_path = temp_dir.join("test_bitset_roundtrip.bin");
+        let file_path = unique_temp_path("roundtrip", "bin");
 
         let mut original = DenseBitset::zeros(300);
         original.set_bit(0, true);
@@ -644,8 +653,7 @@ mod tests {
 
     #[test]
     fn test_bitset_ivecs_io_roundtrip() {
-        let temp_dir = std::env::temp_dir();
-        let file_path = temp_dir.join("test_bitset_ivecs.ivecs");
+        let file_path = unique_temp_path("ivecs", "ivecs");
 
         let mut original = DenseBitset::zeros(100);
         original.set_bit(5, true);
@@ -663,8 +671,7 @@ mod tests {
 
     #[test]
     fn test_bitset_io_corruption_handling() {
-        let temp_dir = std::env::temp_dir();
-        let file_path = temp_dir.join("test_bitset_corrupt.bin");
+        let file_path = unique_temp_path("corrupt", "bin");
 
         // Too small (< 24 bytes)
         std::fs::write(&file_path, b"TOO_SHORT").unwrap();
