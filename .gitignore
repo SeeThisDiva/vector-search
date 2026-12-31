@@ -43,6 +43,14 @@ coverage.xml
 
 # Local editor and scratch directories
 .agents/
+.agent/
+.gemini/
+.cursor/
+.claude/
+.windsurf/
+GEMINI.md
+AGENTS.md
+CLAUDE.md
 
 # Rust / Cargo build artifacts
 /target/

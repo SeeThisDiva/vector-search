@@ -12,6 +12,8 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
+
+from tests.helpers import REPO_ROOT, resolve_rust_binary
 from vs_ref.dataset import (
     generate_synthetic_sift,
     read_fvecs,
@@ -19,8 +21,6 @@ from vs_ref.dataset import (
     write_fvecs,
     write_ivecs,
 )
-
-from tests.helpers import REPO_ROOT, resolve_rust_binary
 
 
 def numpy_filtered_exact_knn(

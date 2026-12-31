@@ -27,16 +27,16 @@ from typing import Any
 import numpy as np
 import pytest
 from numpy.typing import NDArray
-from scripts.plot_quantized import generate_all_quantized_charts
-from vs_ref.dataset import write_fvecs
-from vs_ref.recall import compute_recall_at_k
 
+from scripts.plot_quantized import generate_all_quantized_charts
 from tests.helpers import (
     BENCH_PY_ROOT,
     REPO_ROOT,
     assert_charts_created,
     resolve_rust_binary,
 )
+from vs_ref.dataset import write_fvecs
+from vs_ref.recall import compute_recall_at_k
 
 EXPECTED_PHASE6_CHART_STEMS: tuple[str, ...] = (
     "chart1_recall_vs_p99",

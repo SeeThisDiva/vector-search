@@ -7,11 +7,11 @@ import tempfile
 
 import faiss  # type: ignore[import-untyped]
 import numpy as np
+
+from tests.helpers import REPO_ROOT, resolve_rust_binary
 from vs_ref.dataset import read_fvecs, read_ivecs, write_fvecs
 from vs_ref.exact_knn import ExactKNN
 from vs_ref.recall import compute_recall_at_k
-
-from tests.helpers import REPO_ROOT, resolve_rust_binary
 
 
 def test_rust_synthetic_fvecs_ivecs_and_faiss_parity() -> None:

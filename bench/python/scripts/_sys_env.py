@@ -151,10 +151,11 @@ def set_process_affinity_mask(requested_mask: int) -> tuple[int, int]:
     else:
         raise RuntimeError(f"CPU affinity pinning is not supported on platform {sys.platform!r}")
 
-    assert masked == requested_mask, (
-        f"Process affinity verification failed: expected {format_affinity_mask(requested_mask)}, "
-        f"got {format_affinity_mask(masked)}"
-    )
+    if masked != requested_mask:
+        raise RuntimeError(
+            f"Process affinity verification failed: expected {format_affinity_mask(requested_mask)}, "
+            f"got {format_affinity_mask(masked)}"
+        )
     return previous_mask, masked
 
 

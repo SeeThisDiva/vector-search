@@ -43,13 +43,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(_BENCH_PY_ROOT) not in sys.path:
     sys.path.insert(0, str(_BENCH_PY_ROOT))
 
-from vs_ref.dataset import (
-    generate_synthetic_sift,
-    read_fvecs_prefix,
-    read_ivecs_prefix,
-)
-from vs_ref.recall import compute_recall_at_k, verify_self_recall
-
 from scripts._metrics import (
     CONFIG_ID_MAP,
     MATCHED_RECALL_TARGETS,
@@ -63,6 +56,12 @@ from scripts._sys_env import (
     parse_affinity_mask,
     set_process_affinity_mask,
 )
+from vs_ref.dataset import (
+    generate_synthetic_sift,
+    read_fvecs_prefix,
+    read_ivecs_prefix,
+)
+from vs_ref.recall import compute_recall_at_k, verify_self_recall
 
 __all__ = [
     "CONFIG_ID_MAP",
@@ -106,9 +105,10 @@ def enforce_omp_threads(threads: int) -> int:
         raise ValueError(f"threads must be positive, got {threads}")
     faiss.omp_set_num_threads(threads)
     actual = int(faiss.omp_get_max_threads())
-    assert actual == threads, (
-        f"faiss.omp_set_num_threads({threads}) failed: omp_get_max_threads() == {actual}"
-    )
+    if actual != threads:
+        raise RuntimeError(
+            f"faiss.omp_set_num_threads({threads}) failed: omp_get_max_threads() == {actual}"
+        )
     return actual
 
 

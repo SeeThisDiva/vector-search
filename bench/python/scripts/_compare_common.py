@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+
+from scripts._metrics import CONFIG_ID_MAP
 from vs_ref.dataset import (
     generate_synthetic_sift,
     read_fvecs_prefix,
@@ -17,8 +19,6 @@ from vs_ref.dataset import (
 )
 from vs_ref.exact_knn import ExactKNN
 from vs_ref.recall import verify_self_recall
-
-from scripts._metrics import CONFIG_ID_MAP
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
 

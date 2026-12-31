@@ -31,25 +31,38 @@ Options:
 EOF
 }
 
+require_arg() {
+  if [[ $# -lt 2 ]]; then
+    echo "[ERROR] Missing value for option $1" >&2
+    usage >&2
+    exit 2
+  fi
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --scale)
+      require_arg "$@"
       SCALE="$2"
       shift 2
       ;;
     --data-dir)
+      require_arg "$@"
       DATA_DIR="$2"
       shift 2
       ;;
     --output-dir)
+      require_arg "$@"
       OUTPUT_DIR="$2"
       shift 2
       ;;
     --affinity)
+      require_arg "$@"
       AFFINITY="$2"
       shift 2
       ;;
     --mt-threads)
+      require_arg "$@"
       MT_THREADS="$2"
       shift 2
       ;;
@@ -68,6 +81,11 @@ while [[ $# -gt 0 ]]; do
       ;;
   esac
 done
+
+if ! [[ "${SCALE}" =~ ^[1-9][0-9]*$ ]]; then
+  echo "[ERROR] --scale must be a positive integer, got '${SCALE}'." >&2
+  exit 2
+fi
 
 cd "${REPO_ROOT}"
 

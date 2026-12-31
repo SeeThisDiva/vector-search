@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from scripts.check_claims import check_claims
-
 from tests.helpers import REPO_ROOT
 
 

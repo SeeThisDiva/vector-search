@@ -15,6 +15,7 @@ import tempfile
 import faiss  # type: ignore[import-untyped]
 import numpy as np
 import pytest
+
 from vs_ref.benchmark import run_exact_benchmark
 from vs_ref.dataset import (
     generate_synthetic_sift,

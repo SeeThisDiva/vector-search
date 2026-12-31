@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+
 from scripts import benchmark_faiss
 from scripts.check_claims import check_claims
 from vs_ref.benchmark import run_exact_benchmark

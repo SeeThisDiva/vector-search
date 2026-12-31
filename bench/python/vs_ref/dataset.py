@@ -119,8 +119,11 @@ def _read_vecs(
     if file_size < 4:
         raise ValueError(f"Corrupt {label} file (size {file_size} < 4 bytes): {path}")
 
+    le_i4 = np.dtype("<i4")
+    le_dtype = np.dtype("<f4") if dtype is np.float32 else np.dtype("<i4")
+
     with path.open("rb") as f:
-        width = int(np.frombuffer(f.read(4), dtype=np.int32)[0])
+        width = int(np.frombuffer(f.read(4), dtype=le_i4)[0])
         if width <= 0:
             raise ValueError(f"Invalid record width {width} in {label} file: {path}")
         record_bytes = 4 + 4 * width
@@ -137,9 +140,17 @@ def _read_vecs(
         f.seek(0)
         data = f.read(rows_to_read * record_bytes)
 
-    # View 4-byte words as target dtype; column 0 is width header, columns 1..width are payload.
-    array_view: np.ndarray = np.frombuffer(data, dtype=dtype).reshape(rows_to_read, width + 1)
-    return np.ascontiguousarray(array_view[:, 1:], dtype=dtype)
+    # Validate every record's little-endian int32 width header before returning payload.
+    raw_i4: np.ndarray = np.frombuffer(data, dtype=le_i4).reshape(rows_to_read, width + 1)
+    if not np.all(raw_i4[:, 0] == width):
+        bad_row = int(np.flatnonzero(raw_i4[:, 0] != width)[0])
+        bad_width = int(raw_i4[bad_row, 0])
+        raise ValueError(
+            f"Inconsistent {label} record width at row {bad_row}: "
+            f"expected {width}, got {bad_width} in {path}"
+        )
+    payload: np.ndarray = np.frombuffer(data, dtype=le_dtype).reshape(rows_to_read, width + 1)
+    return np.ascontiguousarray(payload[:, 1:], dtype=dtype)
 
 
 def _write_vecs(
@@ -152,7 +163,9 @@ def _write_vecs(
     path = Path(file_path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    arr: np.ndarray[Any, Any] = np.ascontiguousarray(data, dtype=dtype)
+    le_i4 = np.dtype("<i4")
+    le_dtype = np.dtype("<f4") if dtype is np.float32 else np.dtype("<i4")
+    arr: np.ndarray[Any, Any] = np.ascontiguousarray(data, dtype=le_dtype)
     if arr.ndim == 1:
         arr = arr.reshape(1, -1)
     elif arr.ndim != 2:
@@ -163,8 +176,8 @@ def _write_vecs(
         path.write_bytes(b"")
         return
 
-    # Prefix each row with its 4-byte int32 width reinterpreted as `dtype`.
-    width_col = np.full((num_vecs, 1), width, dtype=np.int32).view(dtype)
+    # Prefix each row with its 4-byte little-endian int32 width reinterpreted as `le_dtype`.
+    width_col = np.full((num_vecs, 1), width, dtype=le_i4).view(le_dtype)
     record = np.hstack((width_col, arr))
     path.write_bytes(record.tobytes())
 

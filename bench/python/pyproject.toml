@@ -1,0 +1,47 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vs-bench"
+version = "0.1.0"
+description = "Python reference implementations, cross-language parity tests, and comparison scripts for vector-search"
+authors = [{ name = "SeeThisDiva", email = "221849843+SeeThisDiva@users.noreply.github.com" }]
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=2.0.0",
+    "matplotlib>=3.9.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-cov>=6.0.0",
+    "ruff>=0.9.0",
+    "mypy>=1.14.0",
+]
+bench = [
+    "faiss-cpu>=1.9.0",
+    "pybind11>=2.11.0; sys_platform == 'linux'",
+    "hnswlib>=0.8.0; sys_platform == 'linux'",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["vs_ref*", "scripts*"]
+
+[tool.ruff]
+target-version = "py311"
+
+[tool.mypy]
+python_version = "3.11"
+explicit_package_bases = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+warn_unused_ignores = false
+
+[[tool.mypy.overrides]]
+module = "hnswlib.*"
+ignore_missing_imports = true

@@ -35,8 +35,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[3]
 if str(_BENCH_PY_ROOT) not in sys.path:
     sys.path.insert(0, str(_BENCH_PY_ROOT))
 
-from vs_ref.recall import compute_recall_at_k
-
 from scripts._compare_common import (
     DEFAULT_EF_SEARCH_LIST,
     add_common_compare_args,
@@ -55,6 +53,7 @@ from scripts._sys_env import (
     parse_affinity_mask,
     set_process_affinity_mask,
 )
+from vs_ref.recall import compute_recall_at_k
 
 __all__ = [
     "DEFAULT_EF_SEARCH_LIST",

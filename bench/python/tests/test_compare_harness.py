@@ -13,6 +13,7 @@ from typing import Any
 import faiss  # type: ignore[import-untyped]
 import numpy as np
 import pytest
+
 import scripts.benchmark_faiss as benchmark_faiss_mod
 import scripts.benchmark_hnswlib as benchmark_hnswlib_mod
 from scripts._sys_env import detect_windows_power_scheme
@@ -33,11 +34,10 @@ from scripts.benchmark_hnswlib import (
     run_hnswlib_benchmark,
 )
 from scripts.plot_compare import generate_all_compare_charts
+from tests.helpers import BENCH_PY_ROOT, REPO_ROOT, assert_charts_created
 from vs_ref.dataset import generate_synthetic_sift, write_fvecs, write_ivecs
 from vs_ref.exact_knn import ExactKNN
 from vs_ref.recall import compute_recall_at_k
-
-from tests.helpers import BENCH_PY_ROOT, REPO_ROOT, assert_charts_created
 
 EXPECTED_CHART_STEMS: tuple[str, ...] = (
     "chart1_recall_vs_p99",

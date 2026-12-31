@@ -18,7 +18,6 @@ import sys
 from pathlib import Path
 
 from scripts.plot_filtered import generate_all_filtered_charts
-
 from tests.helpers import (
     BENCH_PY_ROOT,
     REPO_ROOT,
